@@ -12,6 +12,7 @@ Status: **Pass**, **Open** (not done or not recorded), **Partial** (done, but no
 | --- | --- | --- | --- |
 | (none) | Every Sprint 2 check has run; Sprint 2 closed on 2026-11-12 (Tickets 2.7 and 2.8 below) | | |
 | 3.5 | Orders' expiry cancelling a PaymentIntent through Payments' `/payment-intents/{id}/cancel` in sv-dev | Needs an order left unpaid for 10 minutes, too slow for a verify run; covered by tests (Tickets 3.4, 3.5) | Sprint 4, Ticket 4.2 (the traffic generator leaves holds unpaid) |
+| 4.1 | A rebuild drill through Jenkins with no hand steps (SC-004) | T098 passed on time but needed two hand steps; their fixes (infra #64, #65, gitops #79) have not been through a rebuild yet | Next drill; at the latest Ticket 4.7 (Gate 1) |
 
 The three checks that were never run in Sprints 0 and 1 (two from 0.2, one from 1.4) were run on 2026-11-05; see their rows below.
 
@@ -251,4 +252,9 @@ The three checks that were never run in Sprints 0 and 1 (two from 0.2, one from 
 
 | Check | How | Result | Date | Evidence |
 | --- | --- | --- | --- | --- |
+| Postgres recovers from the Barman Cloud Plugin archive (spike) | On `sv-spike`: destroy the cluster, its Backups and volume, then recover from the archive into a new archive name, with the lab's own manifests | Pass: ready in 239 s, all data back, roles and `Database` objects applied again | 2026-11-19 | [spikes.md](../sprints/sprint-4/spikes.md) |
+| The restore mode is a committed file per environment (T076, T110) | `restore.yaml` in each `gitops/platform/postgres` environment overlay and for `keycloak-db`: `initdb` naming the archive in use, switched to recovery only by pull request; no Terraform variable | Pass: used by both drills (gitops #73 to `-r1`, #77 to `-r2`) and set back to `initdb` (gitops #74, #78) with no restarts | 2026-11-20 | gitops #72, #74, #77, #78 |
+| The runbook covers destroy, rebuild and the restore switch (T078) | `docs/runbooks/rebuild.md` followed by both drills | Pass: what survives, the restore PR, the drill, failure cases, drill results | 2026-11-30 | infra #61, this PR |
+| The `rebuild-drill` stage runs with two approvals and records its times (T077) | Jenkins build 41 with REBUILD_DRILL | Pass for the stage: preflight, destroy, the pause for the restore PR, apply, data check and timings as artifacts. The purchase failed on the seed job's race; fixed and re-checked | 2026-11-19 | infra #62, build 41; fixes app #29, infra #63, gitops #76 |
+| Empty host to a working purchase in under 30 minutes (T098, SC-004) | Jenkins build 43 with REBUILD_DRILL, `-r1` to `-r2` | **Partial**: 24 min 2 s, all data back, purchase 9 of 9. Two hand steps (the destroy timed out on namespace deletes and was finished by hand; one RabbitMQ Permission needed deleting); both fixed since | 2026-11-20 | [rebuild.md, drill results](runbooks/rebuild.md#drill-results); infra #64, #65, gitops #79 |
 | Restart keeps everything (T079, SC-008) | `make down` then `make up` on the lab host as `bot`; pod start times and readiness; orders, listings, Keycloak users and Grafana dashboards counted before and after; Prometheus queried for samples from before the stop; `verify_sprint3.sh` with `SKIP_LOADTEST=1` | Pass: healthy 74 s after `make up` (target 10 minutes); all counts unchanged (322 orders, 378 listings, 10 + 4 users, 25 dashboards); verify seller and buyer sign in and a purchase ends `paid` (91 passed, 0 failed) | 2026-11-30 | [sessions.md](../sprints/sprint-4/sessions.md) |

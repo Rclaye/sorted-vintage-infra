@@ -1,6 +1,6 @@
 # Rebuild the Lab From Git (T078)
 
-How to destroy the lab and bring it back from the three repos, with or without its data. Proven on `sv-spike` before the lab ([sprints/sprint-4/spikes.md](../../sprints/sprint-4/spikes.md)); the timed drill through Jenkins (T077) is below; T098 is running it.
+How to destroy the lab and bring it back from the three repos, with or without its data. Proven on `sv-spike` before the lab ([sprints/sprint-4/spikes.md](../../sprints/sprint-4/spikes.md)); the timed drill through Jenkins (T077) is below, with its results (T098: 24 min 2 s from an empty host to a working purchase).
 
 Run everything on the lab host as `bot`, from `~/Sorted-Vintage/src/sorted-vintage-infra`, with the lab up (`make up`) unless a step says otherwise.
 
@@ -68,6 +68,15 @@ Build `infra-terraform` with **REBUILD_DRILL** ticked (not with DESTROY). It run
 The build keeps `drill/rebuild-drill.json` and `drill/rebuild-drill.txt` as artifacts: the time of each step and **SC-004, from the start of the apply (an empty host) to the purchase passing, target under 30 minutes**. The destroy and the wait for your merge are reported apart. Then the usual verify stage runs. Afterwards, do step 6 above (back to `initdb` mode on the new names).
 
 Each step can be run by hand as `bot` too, with `SV_GITOPS` (and `SV_APP` for the purchase) set; `preflight` and `check-data` only read.
+
+## Drill results
+
+| Run | SC-004 (apply start to purchase) | What happened | Fixed by |
+| --- | --- | --- | --- |
+| Jenkins build 41, 2026-11-19 (archives `pg`/`keycloak-db` to `-r1`) | Not reached | Every app healthy 9 min 21 s after the apply started and all data back (215 orders, users), but the purchase failed: the seed PostSync job (backoffLimit 1) reached Payments before its database had recovered, so the verify users kept old passwords; Argo CD showed `seed-dev` Healthy with a Failed operation. A requested `seed-dev` sync fixed it, then the purchase and `verify_sprint3.sh` passed | app #29 (the seed job waits up to 10 minutes for Keycloak, Payments and Listings), infra #63 (the health wait stops on a failed sync), gitops #76 (a new seed image re-runs the seed) |
+| T098, Jenkins build 43, 2026-11-20 (`-r1` to `-r2`) | **24 min 2 s, Pass** (target 30): apply 1 min 22 s, apply to healthy 22 min 11 s, purchase 9 of 9 checks | All counts and the newest order back; archiving to `pg-r2` and `keycloak-db-r2`. Two hand steps: the bootstrap destroy failed when the `sv-dev`, `sv-prod` and `keycloak` namespaces took longer than Terraform's 5-minute delete timeout (they did finish), so the rest ran by hand as `bot` in the Jenkins workspace; and RabbitMQ Permission `sv-dev/notifications` failed `vhost_or_user_not_found` (made before its User) and the topology operator never retried, so `notifications-dev` stayed Degraded until the Permission was deleted and the app synced | infra #64 (namespace delete timeouts 15 minutes; cluster plans print summaries only), infra #65 and gitops #79 (Users before Permissions, Ready-based health for both, service apps retry a failed sync). **Not yet proven by a rebuild with no hand steps** |
+
+Session restarts (SC-008) are recorded apart in [sessions.md](../../sprints/sprint-4/sessions.md): healthy 74 s after `make up` on 2026-11-30.
 
 ## If something goes wrong
 
