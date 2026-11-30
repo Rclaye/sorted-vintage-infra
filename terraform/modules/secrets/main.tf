@@ -378,6 +378,46 @@ resource "kubernetes_secret_v1" "seed_sellers" {
   }
 }
 
+# Ticket 4.2 (T090, decided 2026-11-30): the traffic generator's people in sv-dev. 50 synthetic
+# buyers, created by the seed job (buyers only: each Stripe test account is onboarded by hand), and
+# the demo sellers' sign-ins, which the generator's restocker uses to keep items for sale. Read by
+# the seed job and the traffic Deployment; never in Git or a realm file.
+locals {
+  traffic_buyers = [for n in range(1, 51) : format("synthetic-buyer-%02d", n)]
+}
+
+resource "random_password" "traffic_buyer" {
+  for_each = toset(local.traffic_buyers)
+
+  length  = 32
+  special = false
+}
+
+resource "kubernetes_secret_v1" "traffic_users" {
+  metadata {
+    name      = "traffic-users"
+    namespace = kubernetes_namespace_v1.env["dev"].metadata[0].name
+  }
+
+  data = {
+    "users.json" = jsonencode({
+      buyers = [
+        for key in local.traffic_buyers : {
+          key      = key
+          email    = "${key}@sortedvtg.lan"
+          password = random_password.traffic_buyer[key].result
+        }
+      ]
+      sellers = [
+        for key in sort(setsubtract(local.seed_seller_keys, [local.verify_seller])) : {
+          key      = key
+          password = random_password.seed_seller[key].result
+        }
+      ]
+    })
+  }
+}
+
 # The BFF's cookie key (T047, decided 2026-11-11): the BFF keeps each user's session (Keycloak
 # tokens) encrypted in its HTTP-only cookie, so it needs no session store and works across
 # replicas. One key per environment, so a dev cookie never opens in prod. Generated here like
