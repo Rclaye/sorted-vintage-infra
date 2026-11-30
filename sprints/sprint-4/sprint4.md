@@ -81,6 +81,7 @@ Acceptance Criteria Verification:
 
 Ticket 4.2 — Traffic (T088–T091)
 **Scope (2026-11-30): dev only;** prod's overlay stays at rate 0. Pace check: done by Dec 3.
+**Decided 2026-11-30:** (1) 50 synthetic **buyers** only: each seller needs a Stripe test account onboarded by hand and Payments allows one account per user, so the two demo sellers restock instead (the generator lists items as them while fewer than `MIN_FOR_SALE` are for sale). (2) The generator lives in `app/services/traffic`, not `tools/traffic`, so the existing build, Trivy and deploy-to-dev pipeline picks it up. (3) Payments are confirmed with the pay page's publishable key and client secret, as Stripe.js does (spike: `pm_card_visa` succeeded, `pm_card_chargeDeclined` 402), so the generator holds no Stripe secret. (4) Credentials: Terraform Secret `traffic-users` in sv-dev (`users.json`: the buyers and the demo sellers' sign-ins), read by the seed job and the generator.
 Owner: Application Engineer, Platform Engineer for T091
 Repos: app (`tools/traffic`, `services/seed`), gitops (`services/traffic`), infra (`docs`)
 Story: As the platform owner, I want the marketplace used all the time, so metrics, logs, traces and the AIOps work have something real to look at.
