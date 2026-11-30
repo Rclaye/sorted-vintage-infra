@@ -244,3 +244,11 @@ The three checks that were never run in Sprints 0 and 1 (two from 0.2, one from 
 | The verify buyer exists (T075, T058) | Terraform Secret `verify-buyer`, the seed job's run after a requested `seed-dev` sync | Pass: `POST keycloak/users/verify-buyer -> 201`, no Stripe account, no listings | 2026-11-18 | infra #58, gitops #70, app #27 |
 | Sprint 2's seeded check survives purchases | Seeded listings counted on the demo sellers' pages, available and sold | Pass: 50 seeded listings (48 in search, 2 sold) | 2026-11-18 | this ticket's PR |
 | Memory checkpoint 1 | Prometheus working sets through the API server proxy, as T032 and T119; `docker stats`; `memory_pressure` | Pass: pods 8.23 GiB (24 h median 8.18, p95 8.56, peak 8.80), node 9.17 of 11.91 GiB, lab host 56% free; p95 under the 10 GiB trigger, no lever pulled | 2026-11-18 | [sprint3_retro.md](../sprints/sprint-3/sprint3_retro.md#memory-checkpoint-1) |
+
+## Sprint 4
+
+### Ticket 4.1: Rebuild from Git (T076–T079, T110)
+
+| Check | How | Result | Date | Evidence |
+| --- | --- | --- | --- | --- |
+| Restart keeps everything (T079, SC-008) | `make down` then `make up` on the lab host as `bot`; pod start times and readiness; orders, listings, Keycloak users and Grafana dashboards counted before and after; Prometheus queried for samples from before the stop; `verify_sprint3.sh` with `SKIP_LOADTEST=1` | Pass: healthy 74 s after `make up` (target 10 minutes); all counts unchanged (322 orders, 378 listings, 10 + 4 users, 25 dashboards); verify seller and buyer sign in and a purchase ends `paid` (91 passed, 0 failed) | 2026-11-30 | [sessions.md](../sprints/sprint-4/sessions.md) |
