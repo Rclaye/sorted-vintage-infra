@@ -272,3 +272,9 @@ Times are UTC; the first full cycle, 2026-12-01 00:15–02:15 UTC, was the eveni
 | Orders' expiry cancels the PaymentIntent through Payments (open since Ticket 3.5) | Orders left unpaid by the generator, followed in the Orders and Payments logs | Pass: the first two expired at 00:45; Orders called `POST /payment-intents/{id}/cancel`, Stripe answered 200, each order ended `failed` `payment_canceled`; 12 over the cycle | 2026-11-30 | Orders and Payments logs; this table |
 | Prod sends no traffic | `traffic` Deployment in sv-prod | Pass: 0 replicas, image tag `unset`, rate 0 | 2026-11-30 | gitops #80 |
 | Memory checkpoint 2 | 24-hour median and 95th percentile of pods' memory | **Open**: needs 24 hours of traffic (see [Open checks](#open-checks)) | | |
+
+### Ticket 4.4: Follow one purchase (T084–T087, T114, T123)
+
+| Check | How | Result | Date | Evidence |
+| --- | --- | --- | --- | --- |
+| One purchase is one trace across every service (T084, SC-005) | `make test-trace ENV=dev` on the lab host (`app/tests/e2e/test_trace.py`): the verify seller lists an item, the verify buyer checks it out through the BFF, the PaymentIntent is confirmed with `pm_card_visa`; once the order is paid and both emails are in Mailpit, Tempo is searched by `order_id` and the trace starting at the BFF's `POST /checkout/{listing_id}` is read | Pass: order `da416ee5-1b8d-445d-adcf-283a15f3b93e`, trace `7c42e35d7c3399999b187bb93ce3bd38`, 52 spans from the BFF, Listings, Orders, Payments and Notifications, including Payments' `payment_intent.succeeded process` span and Notifications' consume span; 22 s. Before the fix the same purchase was two traces, split at Stripe's webhook ([research R9](../specs/001-marketplace-local-cloud/research.md#r9-trace-context-over-rabbitmq)) | 2026-11-30 | app #32 (Payments `2c55444` in dev, migration `0003_traceparent`) |
