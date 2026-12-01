@@ -19,3 +19,9 @@ variable "gitops_revision" {
   type        = string
   default     = "main"
 }
+
+variable "grafana_admin_password" {
+  description = "Grafana's admin password (module secrets), for argocd-notifications-secret (T114)."
+  type        = string
+  sensitive   = true
+}
