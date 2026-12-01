@@ -179,13 +179,13 @@ Story: As an on-call engineer, I give the lab an `order_id` or a firing alert an
 Implementation Requirements:
 - **Spike first**: one real incident end to end (the 2026-11-30 Stripe signing-secret change, replayed in dev) from evidence to explanation, before any code is kept.
 - Evidence, read-only: the order's log lines from Loki by `order_id` (Ticket 4.3), its trace from Tempo (`http://tempo.monitoring:3200`, `{ span.order_id = "…" }`), Argo CD sync and deploy events from the last hour (T086 when it exists, else Application history), and firing alerts. It never changes the cluster.
-- The model: the Claude API (latest model per the claude-api reference). New dependency and a new secret: ask first; the API key lives in `secrets.auto.tfvars` and a Terraform Secret, never in Git or logs. Evidence is trimmed and secrets redacted before it is sent (`whsec_`, `sk_test_`, passwords, tokens), with a test that proves it. Ollama on the lab host is the fallback only if memory allows (it does not today).
+- The model: a **local model through Ollama on the workstation**, never a paid API (constitution: $0 recurring, local tools only; the workstation runs local models; corrected 2026-12-01, the rescope had written the Claude API by mistake). The explainer runs on the workstation and reads Loki, Tempo and Argo CD read-only through the lab's tunnel; the model and its size are chosen in the spike against the workstation's 16 GB. Ollama and the model are new installs: ask first. Nothing leaves the two machines, so there is no API key. Evidence is trimmed and secrets redacted (`whsec_`, `sk_test_`, passwords, tokens) before it reaches the prompt, with a test that proves it.
 - Output: a summary of a few sentences, the likely cause, and each claim citing its evidence (a log line, span or event); "not enough evidence" is an allowed answer. A CLI first; a Grafana link or panel only if time allows.
 - **Scored honestly** (the program's rule for every AI claim): at least 5 incidents caused on purpose in dev, each with a written expected cause before the run: a declined card, Payments scaled to 0, Notifications scaled to 0, a silent Stripe forwarder, a bad deploy (a broken setting through a gitops PR). Each answer is marked right, partly right or wrong against the label; the scorecard, misses included, goes in `sprints/sprint-4/evidence.md` and on the publication.
-- Cost: counted per run and recorded; a run is cents.
+- Cost: $0. Time per run and the model's memory are measured and recorded instead.
 
 Acceptance Criteria Verification:
-- Given the `order_id` of each of the 5 labelled incidents, the explainer answers with cited evidence; the scorecard is published as measured; a planted secret in the evidence never reaches the API (test); the explainer only reads.
+- Given the `order_id` of each of the 5 labelled incidents, the explainer answers with cited evidence; the scorecard is published as measured; a planted secret in the evidence never reaches the model's prompt (test); the explainer only reads.
 
 4. Sprint Verification
 
@@ -204,5 +204,5 @@ T124's Drain3 log analysis (backlog, after Sprint 4); the deferred items in the 
 | Kyverno `verifyImages` in Enforce blocks running workloads | Audit first; Enforce only once every running image (platform charts included) is signed or exempted by name |
 | Rate limits in Stripe's test mode under constant traffic | The generator's rates stay well under 25 requests a second; confirms throttled as in T058 |
 | 10.5 days of work in 10 (after the 2026-11-30 scope change) | Pace checks on Dec 3, 5 and 8, said out loud either way; behind on Dec 8 means fewer scored incidents (at least 3) or Richard moves the date to Dec 17 |
-| The explainer sends a secret or a customer's data to an outside API | Redaction before sending, with a test; only test-mode data exists in the lab; the evidence is trimmed to one order's lines |
+| The explainer puts a secret into the model's prompt or its saved answers | Redaction before the prompt, with a test; the model is local, so nothing leaves the two machines; only test-mode data exists in the lab |
 | Gate 1 work crowds out the operational tickets | Tickets in order; Gate 1's writing (ADRs, case study) can start once 4.4 is done |
