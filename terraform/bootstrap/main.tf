@@ -59,6 +59,7 @@ module "argocd_bootstrap" {
 
   argocd_chart_version      = "10.11.6"
   argocd_apps_chart_version = "2.0.7"
+  grafana_admin_password    = module.secrets.grafana_admin_password
 }
 
 module "secrets" {

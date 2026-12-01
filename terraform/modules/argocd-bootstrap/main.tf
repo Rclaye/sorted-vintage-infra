@@ -7,6 +7,10 @@ terraform {
       source  = "hashicorp/helm"
       version = "~> 3.3"
     }
+    kubernetes = {
+      source  = "hashicorp/kubernetes"
+      version = "~> 3.4"
+    }
   }
 }
 
@@ -75,10 +79,12 @@ resource "helm_release" "argocd" {
     }
     # Metrics Services only; the ServiceMonitor lives in Git (gitops platform/argocd/monitoring),
     # because its CRD arrives with kube-prometheus-stack after Terraform has finished (T111).
-    controller    = { metrics = { enabled = true } }
-    server        = { metrics = { enabled = true } }
-    dex           = { enabled = false }
-    notifications = { enabled = false }
+    controller = { metrics = { enabled = true } }
+    server     = { metrics = { enabled = true } }
+    dex        = { enabled = false }
+    # T114 (Ticket 4.4, FR-021): the notifications controller runs; its triggers and templates
+    # (argocd-notifications-cm) live in Git (gitops, T086), its Secret is created below.
+    notifications = { enabled = true, cm = { create = false }, secret = { create = false } }
   })]
 }
 
@@ -114,6 +120,24 @@ resource "helm_release" "root_app" {
       }
     }
   })]
+
+  depends_on = [helm_release.argocd]
+}
+
+# T114: what the notifications controller needs to post deployment annotations to Grafana
+# (gitops T086 reads these keys as $grafana-username and $grafana-password). The admin account is
+# used for now; a Grafana service account with only Editor rights is the follow-up.
+resource "kubernetes_secret_v1" "notifications" {
+  metadata {
+    name      = "argocd-notifications-secret"
+    namespace = "argocd"
+    labels    = { "app.kubernetes.io/part-of" = "argocd" }
+  }
+
+  data = {
+    "grafana-username" = "admin"
+    "grafana-password" = var.grafana_admin_password
+  }
 
   depends_on = [helm_release.argocd]
 }
