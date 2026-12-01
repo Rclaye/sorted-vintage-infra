@@ -173,19 +173,19 @@ Acceptance Criteria Verification:
 
 Ticket 4.8 — AI Incident Explainer (T126, new 2026-11-30)
 Owner: Application Engineer, Platform Engineer for the deployment
-Repos: app (`tools/explainer` or `services/explainer`, decided in the spike), gitops (its overlay, if it runs in the cluster), infra (`docs`, `sprints/sprint-4/evidence.md`)
+Repos: app (`tools/explainer`; it runs on the workstation beside the model, not in the cluster, so no gitops change), infra (`docs`, `sprints/sprint-4/evidence.md`)
 Story: As an on-call engineer, I give the lab an `order_id` or a firing alert and get a short explanation of what went wrong, with the evidence it used, so I start an incident from a hypothesis instead of five dashboards.
 
 Implementation Requirements:
 - **Spike first**: one real incident end to end (the 2026-11-30 Stripe signing-secret change, replayed in dev) from evidence to explanation, before any code is kept.
 - Evidence, read-only: the order's log lines from Loki by `order_id` (Ticket 4.3), its trace from Tempo (`http://tempo.monitoring:3200`, `{ span.order_id = "…" }`), Argo CD sync and deploy events from the last hour (T086 when it exists, else Application history), and firing alerts. It never changes the cluster.
-- The model: the Claude API (latest model per the claude-api reference). New dependency and a new secret: ask first; the API key lives in `secrets.auto.tfvars` and a Terraform Secret, never in Git or logs. Evidence is trimmed and secrets redacted before it is sent (`whsec_`, `sk_test_`, passwords, tokens), with a test that proves it. Ollama on the lab host is the fallback only if memory allows (it does not today).
+- The model: **a local model through Ollama on the workstation**, per the constitution ($0 recurring, local tools only; the workstation runs local models). No hosted model API, no API key, nothing leaves the two machines. The spike picks the model (about 8B, 5–6 GB, beside the Jenkins controller's 0.5–1 GB in 16 GB; stop Jenkins first if memory is tight) and records the choice; pulling a model is a download, so ask first. The explainer reads Loki, Tempo and Argo CD through the lab session's SSH tunnel and calls Ollama on `127.0.0.1:11434`. Never on the lab host: the cluster and a model do not fit there together. Evidence is still trimmed to fit the model's context and secrets redacted before the prompt is built (`whsec_`, `sk_test_`, passwords, tokens), with a test that proves it, so no secret lands in a prompt or in saved output.
 - Output: a summary of a few sentences, the likely cause, and each claim citing its evidence (a log line, span or event); "not enough evidence" is an allowed answer. A CLI first; a Grafana link or panel only if time allows.
 - **Scored honestly** (the program's rule for every AI claim): at least 5 incidents caused on purpose in dev, each with a written expected cause before the run: a declined card, Payments scaled to 0, Notifications scaled to 0, a silent Stripe forwarder, a bad deploy (a broken setting through a gitops PR). Each answer is marked right, partly right or wrong against the label; the scorecard, misses included, goes in `sprints/sprint-4/evidence.md` and on the publication.
-- Cost: counted per run and recorded; a run is cents.
+- Cost: $0. Record per run the model, its size, the time to answer and the workstation's memory while it runs.
 
 Acceptance Criteria Verification:
-- Given the `order_id` of each of the 5 labelled incidents, the explainer answers with cited evidence; the scorecard is published as measured; a planted secret in the evidence never reaches the API (test); the explainer only reads.
+- Given the `order_id` of each of the 5 labelled incidents, the explainer answers with cited evidence; the scorecard is published as measured; a planted secret in the evidence never reaches the prompt or saved output (test); the explainer only reads; the model runs locally with no network call outside the two machines.
 
 4. Sprint Verification
 
