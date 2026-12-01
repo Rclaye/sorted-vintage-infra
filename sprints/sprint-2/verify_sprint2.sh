@@ -53,15 +53,16 @@ done
 echo "Seed job (T051)"
 job="$(k "-n sv-dev get job seed -o jsonpath={.status.succeeded}" 2>/dev/null || true)"
 [[ "$job" == 1 ]] && pass "seed job succeeded in sv-dev" || fail "seed job has not succeeded in sv-dev"
-# Seeded listings that sold (test purchases, Sprint 3) leave search but stay on their seller's
-# page, so the count is taken there: available and sold together.
+# Seeded listings that sold leave search, and a seller's page lists only its latest 60 sales; with
+# the traffic generator (Ticket 4.2) buying all day, older seeded sales fall off that page (Jenkins
+# build of 2026-12-01 counted 30 of 50 while all 50 existed). So the count is read from Listings'
+# database, read-only: distinct seed numbers (#NN, description "Demo listing N ...") for sale or sold.
 search="$(proxy sv-dev listings '/listings?limit=60')"
 in_search="$(jq '[.items[] | select(.title | test(" #[0-9]{2}$"))] | length' <<<"$search")"
-seeded=0
-for sub in $(jq -r '[.items[] | select(.title | test(" #[0-9]{2}$")) | .seller_sub] | unique | .[]' <<<"$search"); do
-  n="$(proxy sv-dev listings "/sellers/$sub" | jq '[(.available + .sold)[] | select(.title | test(" #[0-9]{2}$"))] | length')"
-  seeded=$(( seeded + n ))
-done
+seeded="$(k "exec -i -n sv-dev pg-1 -c postgres -- psql -U postgres -d listings -tA" <<<"
+  select count(distinct substring(title from ' #([0-9]{2})\$')) from listing
+  where description like 'Demo listing %' and status in ('available', 'sold');" | tr -d '[:space:]')"
+seeded="${seeded:-0}"
 [[ "$seeded" -ge "$SEEDED" ]] && pass "$seeded seeded listings ($in_search in search, the rest sold)" \
   || fail "only $seeded of $SEEDED seeded listings exist"
 photos="$(proxy sv-dev listings '/listings?limit=60' | jq '[.items[] | select(.title | test(" #[0-9]{2}$")) | select((.photos | length) == 0)] | length')"
