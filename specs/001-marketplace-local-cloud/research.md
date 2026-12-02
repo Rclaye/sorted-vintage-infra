@@ -174,6 +174,14 @@ Phase 0 of `/speckit-plan`. The Technical Context has no open NEEDS CLARIFICATIO
 - **Cost**: $0.
 - **Alternatives considered**: Spring Boot 3.5 (support ended; would need an upgrade within the project's life).
 
+## R22. SLO window for a lab that runs in sessions
+
+- **Decision**: Service level objectives (T123, `docs/slo.md`) are request-based ratios over a **rolling 7-day window**, measured at the BFF, per environment. Decided 2026-12-02.
+- **Rationale**: The lab is not always on: it is stopped between sessions and, until 2026-12-02, its host slept after a minute idle (393 sleep and wake cycles in one night). A time-based objective ("up 99.9% of minutes") would count every stopped hour as down, or would need the gaps excluded by hand. A ratio of requests counts only what users (here, the traffic generator) actually asked for, so hours with the lab off neither spend nor earn budget. Seven days is the longest window Prometheus keeps (7-day retention), and long enough to hold several sessions.
+- **What it means**: an outage while nobody is sending traffic is invisible to the SLO, which is accepted for a lab; the traffic generator gives a steady denominator while it runs. Burn-rate alerts (deferred) use shorter windows over the same ratios.
+- **Cost**: $0.
+- **Alternatives considered**: time-based availability (penalises the lab being off); 28- or 30-day windows (longer than Prometheus keeps); per-service SLOs instead of journeys (more numbers, and a user cares about the journey).
+
 ---
 
 ## Plan changes from this research
@@ -193,6 +201,7 @@ Phase 0 of `/speckit-plan`. The Technical Context has no open NEEDS CLARIFICATIO
 | R20 | Kyverno policies are `ValidatingPolicy` (CEL); the legacy `ClusterPolicy` type is removed in Kyverno 1.20 |
 | R16 | Keycloak's database is its own CloudNativePG `Cluster` in the `keycloak` namespace, archived to the prod Garage and restored in the drill; memory row updated |
 | R21 | Listings is Spring Boot 4 on Java 21, not Spring Boot 3 |
+| R22 | SLOs are request ratios over a rolling 7-day window at the BFF (`docs/slo.md`) |
 
 ## Tasks
 
