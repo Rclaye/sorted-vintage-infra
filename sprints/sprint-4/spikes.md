@@ -45,3 +45,40 @@ What it means for T076, T110, T077 and T078:
 - **The drill waits for a completed base backup** newer than the last change it must keep (or takes one and waits, up to 15 minutes) before it destroys anything.
 - **A forgotten bump is silent except for archiving** (step 4). Sprint 1's verify check "continuous WAL archiving working", run on every Jenkins build, fails in exactly that state; the runbook says to treat that failure after a rebuild as "restore not done".
 - Recovery itself took 3.5 to 4 minutes per cluster on an empty node; with the image pull and the platform, SC-004's 30 minutes looks reachable but has little slack.
+
+## Locust traffic generator, smoke run (Ticket 4.2, T088–T091)
+
+**Pass**, 2026-11-30. Locust 2.47.0 (approved 2026-11-30, pinned `--exclude-newer 2026-11-16`) from a venv on the lab host, 3 minutes against sv-dev through the BFF, before anything was deployed.
+
+| What | Result |
+| --- | --- |
+| Purchases | 33 paid, 4 declined (402, `pm_card_chargeDeclined`), 2 left unpaid for Orders' expiry |
+| Restocker | 20 items listed as the demo sellers |
+| Failed requests | 0 |
+
+What it settled for the deployment:
+
+- **Browser path, not service calls:** visitors and buyers go through the BFF as a browser does (the seed job's `LabTransport`, pinned lab certificate), so traffic exercises sign-in, sessions and pages, not just the APIs.
+- **No Stripe secret in the generator:** payments are confirmed with the publishable key and the order's client secret, as Stripe.js does.
+- **Buyers only:** Payments allows one Stripe account per user and sellers are onboarded by hand, so the 50 synthetic users are buyers; the restocker sells as the existing demo sellers.
+- **Quiet logs:** httpx's one-line-per-request logging is off, so Loki doesn't get a line per synthetic request.
+- **Later, in the lab (2026-12-02):** the single Buyer was silently signed out when its session expired and never signed in again (every checkout redirected to `/login`, which the generator read as "sold"). Restarted the same day; the fix (sign in again when sent to `/login`) is app #34. The lab host sleeping after a minute idle (memory checkpoint 2) is the likely trigger for the expiry.
+
+## Alloy pipeline, offline (Ticket 4.3, T125)
+
+**Pass**, 2026-12-01. The rendered Alloy configuration (chart 1.16.0, Alloy v1.22.0, released 2026-11-13; Promtail is deprecated) run in a throwaway `grafana/alloy:v1.22.0` container on the lab host with 7 sample log lines, two of them carrying planted secrets.
+
+| Check | Result |
+| --- | --- |
+| Lines shipped | 5 of 7: the `/healthz` and `/metrics` request lines dropped |
+| Planted secrets (`whsec_…`, `sk_test_…`) | Both redacted |
+| `level` label | error, info, warn and `unknown` (plain text), all lower case |
+| `alloy fmt` on the rendered config | Passes |
+| `helm template` and a server-side dry run | Render and accept all 6 objects |
+
+What it settled for the deployment (gitops #83):
+
+- **Logs through the Kubernetes API** (`loki.source.kubernetes`) as one Deployment, not a DaemonSet with a host mount, so Kyverno's `restrict-host-path-pods` needs no exemption. The cost shows at memory checkpoint 2: `kube-apiserver` at about 1.7 GiB.
+- **Redaction twice:** the Stripe forwarder blanks its own signing secret, and Alloy redacts `whsec_` and `sk_`/`rk_` keys again before Loki. Seven days later, 0 raw values in Loki.
+- **`order_id` and `trace_id` as structured metadata**, not labels, so they don't multiply Loki's streams; `service` comes from `app.kubernetes.io/name`.
+- The `{{ }}` in the level template is wrapped in `{{` `}}`, because the chart passes the config through Helm's `tpl`.
