@@ -35,7 +35,7 @@ Build the version 1 marketplace (accounts, listings with photos, buy-now checkou
 | Search | Postgres full-text search in Listings | Avoids a search engine on a 16 GB host |
 | Events | RabbitMQ topic exchange `orders`; quorum queue per consumer; dead-letter queue after 5 attempts | FR-016, FR-017 |
 | Environment generation | Argo CD ApplicationSet with a Git directory generator over `services/*/overlays/*` | FR-025; adding a folder adds an environment |
-| Databases | CloudNativePG `Cluster` per namespace, and `keycloak-db` in the `keycloak` namespace (research R16); scheduled and on-demand backups to Garage through the Barman Cloud Plugin (needs cert-manager) | Constitution VIII; declarative backups replace scripts; the in-tree backup support is deprecated (research R10); chosen over Crossplane (ADR-0005, not yet written) |
+| Databases | CloudNativePG `Cluster` per namespace, and `keycloak-db` in the `keycloak` namespace (research R16); scheduled and on-demand backups to Garage through the Barman Cloud Plugin (needs cert-manager) | Constitution VIII; declarative backups replace scripts; the in-tree backup support is deprecated (research R10); chosen over Crossplane ([ADR-0005](../../docs/adr/0005-cloudnativepg-with-barman-cloud-over-crossplane.md)) |
 | Backup durability | Garage's data is on a Kind `extraMount` on the lab host's disk, outside the cluster lifecycle | Backups survive the rebuild drill |
 | Policy | Kyverno in the cluster (enforce) and `kyverno apply` in the GitOps repo's CI on every PR, same policy files | Constitution III; FR-027 |
 | Service template | Copier template in `app/templates/service-fastapi` with OTel, health, metrics, Dockerfile, kustomize base | FR-026 |
