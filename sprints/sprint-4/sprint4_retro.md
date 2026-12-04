@@ -13,6 +13,7 @@ Sprint 4 started on 2026-11-19 to make the marketplace something that is operate
 | 4.3 | Grafana Alloy shipping every lab namespace's logs to Loki through the Kubernetes API (no host mount), `order_id` and `trace_id` as structured metadata, secrets redacted at the shipper | gitops #83, app #31 |
 | 4.4 (core) | One purchase is one trace across all five services (T084); Grafana links logs and traces both ways; Argo CD deploy markers in Grafana and Loki; the checkout-path dashboard; `docs/slo.md` and its dashboard row | app #32, infra #70, #74, #77, gitops #85, #86, #97, #98 |
 | 4.8 | The AI incident explainer (`tools/explainer`): an order's evidence from Loki and Tempo, redacted, explained by `qwen3.5:4b` through Ollama on the workstation, every claim cited; scored on five labelled incidents, misses published | app #36, infra #75 |
+| 4.5 (T081 only) | A vulnerable base image fails Trivy and publishes nothing: 13 critical findings on Debian 12.2, push skipped | app #38 (closed, by design) |
 | 4.7 (so far) | `verify_sprint4.sh`; ADRs 0003 to 0005; the front-door README and the case study | infra #78–#80, app #37, gitops #99, #101 |
 
 Fixes found on the way: Keycloak tokens expiring mid-checkout (app #33), Stripe's slow PaymentIntent creates and abandoned PaymentIntents (app #35), Listings out of memory under the T058 burst (gitops #99), Tempo's restart loop (gitops #100).
@@ -53,14 +54,17 @@ Measured on 2026-12-02 with traffic and the log shipper both running, the same w
 - **Tempo restarted 26 times before anyone looked.** The chart's 1 GiB memory ballast equalled the pod's limit, so garbage collection waited until the limit killed it. Raising the limit in November only delayed it. Nothing alerts on a platform pod's restarts: an alert on restarts in `monitoring` would have caught it in a day.
 - **The checkout availability SLO's week is spent** (97.89% against 99%) by the Dec 1 token incident, until it leaves the window on Dec 8. The SLO was written after the incident, so the budget was gone on day one.
 - **Deploy markers' first version marked every app on each gitops commit:** 77 false annotations in 25 minutes before gitops #86 made the trigger fire once per sync.
+- **The SonarCloud trial ended silently.** The organization had been on a 14-day Team trial; when it ended the CI token was refused (HTTP 403) and every app build stopped at the scan, deploys included, unnoticed until T081's run. Now on the Free plan with a 60-day token (expires about 2027-02-01): renew it before then.
+- **A flaky Notifications test** (`test_a_missing_queue_is_retried_not_fatal`) timed out once in five runs.
 - **A spike file was overwritten** (the first `explain_v2.py`) by a new one of the same name. New spike files get new names.
 - **SC-002 was polluted by the load test** the first time it was measured; it is now measured over the hour before Sprint 3's load test runs.
 
 ## Carried Into Sprint 5
 
-- **Ticket 4.5, safe releases** (T081 first: a known-vulnerable base image blocked by Trivy), then the rollback and signed images.
+- **The rest of Ticket 4.5, safe releases:** the timed rollback (T082) and signed images with SBOMs checked at admission (T122). T081 was brought back and passed on 2026-12-04.
 - **Ticket 4.6, a new service from the template** (T092, T093, SC-009).
 - **The rest of 4.4:** per-service RED dashboards, SLO recording rules and burn-rate alerts.
 - **The rest of 4.7:** T094 to T097 (SC-001, SC-002 at baseline, SC-007's outage drill, SC-010), T099 and T102, ADRs 0006 and 0007, and a rebuild drill with no hand steps.
 - **The explainer's known limitations:** mark a sync that changed no revision as a re-sync (three round-2 misses blamed a restore), have Payments and Orders log Stripe's decline code, explain a firing alert as well as an order, and score it again on fresh incidents.
 - **An alert on platform pods restarting** (the Tempo lesson).
+- **Fix the flaky Notifications test** and renew the SonarCloud token before about 2027-02-01.

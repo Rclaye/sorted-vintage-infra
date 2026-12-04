@@ -299,6 +299,12 @@ Times are UTC; the first full cycle, 2026-12-01 00:15–02:15 UTC, was the eveni
 | A checkout-path dashboard with deploy markers (T087, core) | Grafana, dashboard "Checkout path" (`sv-checkout`), sv-dev, last 24 h: every panel, and the deploy annotations | Pass: all panels show data (BFF checkouts 1.11/min, 0% server errors, p95 469 ms; each purchase step; emails; Stripe webhooks by status); the 30 queries were run against Prometheus before merging. Deploy markers at today's syncs, e.g. 21:44:21 "Deployed payments-dev 11337ca7f946" tagged `deploy`, `service:payments`, `version:11337ca7f946`, `env:sv-dev`. Loaded by the sidecar from a ConfigMap, synced by Application `grafana-dashboards`. Per-service RED dashboards deferred with the full T087 | 2026-12-02 | gitops #97 |
 | SLOs are written down and on a dashboard (T123, core) | `docs/slo.md`: browse and checkout, availability and latency, measured at the BFF as request ratios over a rolling 7-day window (research R22); the checkout dashboard's SLO row; values read from Prometheus | Pass for the document and the dashboard row: browse availability 99.9996% and ≤ 250 ms 99.99% (objectives 99.9%, 99%); checkout ≤ 2.5 s 98.2% (95%); **checkout availability 97.89% against 99%: the week's error budget is spent (−111%)**, by the Dec 1 token incident, until it leaves the window on Dec 8. Recording rules, burn-rate alerts and the timed fault are **deferred** (Sprint 5) | 2026-12-02 | this PR; gitops (SLO row) |
 
+### Ticket 4.5: Safe releases (T081 only; the rest deferred to Sprint 5)
+
+| Check | How | Result | Date | Evidence |
+| --- | --- | --- | --- | --- |
+| A base image with a known critical CVE fails Trivy and publishes nothing (T081) | Throwaway draft app #38: Notifications on `python:3.12.0-slim-bookworm` (Debian 12.2); the `build` workflow's Trivy step (critical, fixed only); GHCR checked for the scanned tag | Pass: 13 critical findings with fixes (libexpat1 CVE-2024-45491 and -45492, Kerberos CVE-2024-37371, libssl3/openssl, libgnutls30, perl-base) failed the job; GHCR login and push skipped; the scanned tag 404 in GHCR (control tag 200). Trivy runs before Push in the same job, so on `main` the job ends before anything is published; a merge to `main` was not tried. PR closed unmerged, branch deleted | 2026-12-04 | [evidence.md](../sprints/sprint-4/evidence.md#t081-a-vulnerable-base-image-cannot-ship-2026-12-04), app #38 (closed) |
+
 ### Ticket 4.8: AI incident explainer (T126)
 
 | Check | How | Result | Date | Evidence |
