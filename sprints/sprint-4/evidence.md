@@ -96,3 +96,35 @@ Evidence was gathered again **as of the moment v1 captured it**, so no later log
 - **Read-only:** the only requests allowed are GETs to loopback addresses and `POST /api/chat` to the local Ollama. Anything else is refused before a connection opens. The lab is reached only through the session's loopback SSH tunnel, so nothing leaves the two machines.
 - **Same as scored:** the tool builds prompts identical byte for byte to the round-2 design for all six saved orders.
 - **Cost:** $0 (a local model).
+
+## T081: a vulnerable base image cannot ship, 2026-12-04
+
+Brought back from Ticket 4.5 at the Dec 3 pace check (ahead).
+
+- **How:** a throwaway branch pinned Notifications' base image back from `python:3.12.16-slim-bookworm` to `python:3.12.0-slim-bookworm` (Debian 12.2, October 2023), with no other change. Draft app #38, titled do not merge; only Notifications built.
+- **Result:** `Trivy (fail on critical)` failed the `build notifications` job: **13 critical findings, all with fixes available** (the gate uses `ignore-unfixed`), in the Debian 12.2 packages: `libexpat1` (CVE-2024-45491, CVE-2024-45492), Kerberos (`libkrb5-3` and its libraries, CVE-2024-37371), `libssl3`/`openssl`, `libgnutls30` and `perl-base`. The Python packages in the image had none.
+- **Nothing published:** "Log in to GHCR" and "Push" were skipped. GHCR answers 404 for the scanned tag (`33cdb830…`, the PR's merge commit) and 200 for Notifications' current dev tag, the control.
+- **What this proves, and what it doesn't:** on a pull request the push steps never run anyway. What stops a vulnerable image on `main` is that the Trivy step comes before "Push" in the same job, so a failure ends the job first. A merge to `main` was not tried, on purpose.
+- **Closed** unmerged and the branch deleted on 2026-12-04.
+
+Found on the way (build run 47247549683, five attempts):
+- **The SonarCloud token stopped working** (HTTP 403 on every build since Dec 2) because the organization's 14-day Team trial had ended. Richard moved the organization to the Free plan (unlimited public projects, `main` and pull requests to `main`) and set a new 60-day token, which expires about 2027-02-01. Every app build was blocked until then, deploys included.
+- **A flaky Notifications test**, `test_a_missing_queue_is_retried_not_fatal`, timed out once (attempt 4) and passed in the other four.
+
+## T082: rolling back a prod promotion by `git revert`, 2026-12-04
+
+- **The promotion first:** the promote workflow opened gitops #102, copying the BFF's dev tag `11337ca` into the prod overlay (prod had run the Nov 10 stub `c06b578`). Richard approved prod-gate; it merged on its own at 03:08:43 UTC and both new pods were serving 58 s later. That 58 s is not a fair number: Argo CD was asked to refresh by hand. Prod's `/` changed from the stub's 401 to the home page, search answered 200, and the BFF logged no errors.
+- **The rollback:** gitops #103, a `git revert` of #102 back to `c06b578`, through the same gate. No manual refresh this time, so the time is what an unattended rollback takes.
+
+| Step | Time (UTC) | After merge |
+| --- | --- | --- |
+| Rollback PR opened | 03:10:08 | |
+| Approved in prod-gate and squash-merged (Richard) | 03:14:11 | 0 s |
+| Argo CD syncs `bff-prod` (operation start) | 03:16:06 | 1 min 55 s |
+| First pod on `c06b578` ready | 03:16:18 | 2 min 7 s |
+| Prod first answers as the old version (`/` → 401) | 03:16:23 | 2 min 12 s |
+| Rollout complete, both pods on `c06b578` | 03:16:29 | **2 min 18 s** |
+
+- **Result: 2 min 18 s from merge to prod running the previous version.** Most of it (1 min 55 s) is Argo CD polling Git; the swap itself took 23 s. A webhook from GitHub would remove the wait, but the lab takes no inbound traffic, so polling is the cost of a closed lab. The human part (approval and merge) took 4 min 3 s.
+- **One request failed during the swap:** of six requests right after the rollout, one got a 504, as the last new-version pod was being stopped. The BFF's Deployment has no `preStop` delay, so a pod can stop before the ingress stops sending to it. A short `preStop` sleep is the usual fix; it goes with the rest of Ticket 4.5.
+- Timestamps from a watcher polling every 2 s, checked against Argo CD's operation state and the pods' own creation and Ready times. Prod's BFF stays on `c06b578` after the drill.
