@@ -13,7 +13,7 @@ Sprint 4 started on 2026-11-19 to make the marketplace something that is operate
 | 4.3 | Grafana Alloy shipping every lab namespace's logs to Loki through the Kubernetes API (no host mount), `order_id` and `trace_id` as structured metadata, secrets redacted at the shipper | gitops #83, app #31 |
 | 4.4 (core) | One purchase is one trace across all five services (T084); Grafana links logs and traces both ways; Argo CD deploy markers in Grafana and Loki; the checkout-path dashboard; `docs/slo.md` and its dashboard row | app #32, infra #70, #74, #77, gitops #85, #86, #97, #98 |
 | 4.8 | The AI incident explainer (`tools/explainer`): an order's evidence from Loki and Tempo, redacted, explained by `qwen3.5:4b` through Ollama on the workstation, every claim cited; scored on five labelled incidents, misses published | app #36, infra #75 |
-| 4.5 (T081 only) | A vulnerable base image fails Trivy and publishes nothing: 13 critical findings on Debian 12.2, push skipped | app #38 (closed, by design) |
+| 4.5 (T081, T082) | A vulnerable base image fails Trivy and publishes nothing (13 critical findings on Debian 12.2, push skipped); the BFF promoted to prod and rolled back by `git revert` through prod-gate in 2 min 18 s from merge | app #38 (closed, by design), gitops #102, #103 |
 | 4.7 (so far) | `verify_sprint4.sh`; ADRs 0003 to 0005; the front-door README and the case study | infra #78–#80, app #37, gitops #99, #101 |
 
 Fixes found on the way: Keycloak tokens expiring mid-checkout (app #33), Stripe's slow PaymentIntent creates and abandoned PaymentIntents (app #35), Listings out of memory under the T058 burst (gitops #99), Tempo's restart loop (gitops #100).
@@ -61,7 +61,7 @@ Measured on 2026-12-02 with traffic and the log shipper both running, the same w
 
 ## Carried Into Sprint 5
 
-- **The rest of Ticket 4.5, safe releases:** the timed rollback (T082) and signed images with SBOMs checked at admission (T122). T081 was brought back and passed on 2026-12-04.
+- **The rest of Ticket 4.5:** signed images with SBOMs checked at admission (T122), and a `preStop` delay on the BFF (one 504 during T082's swap). T081 and T082 were brought back and passed on 2026-12-04.
 - **Ticket 4.6, a new service from the template** (T092, T093, SC-009).
 - **The rest of 4.4:** per-service RED dashboards, SLO recording rules and burn-rate alerts.
 - **The rest of 4.7:** T094 to T097 (SC-001, SC-002 at baseline, SC-007's outage drill, SC-010), T099 and T102, ADRs 0006 and 0007, and a rebuild drill with no hand steps.
