@@ -82,3 +82,32 @@ What it settled for the deployment (gitops #83):
 - **Redaction twice:** the Stripe forwarder blanks its own signing secret, and Alloy redacts `whsec_` and `sk_`/`rk_` keys again before Loki. Seven days later, 0 raw values in Loki.
 - **`order_id` and `trace_id` as structured metadata**, not labels, so they don't multiply Loki's streams; `service` comes from `app.kubernetes.io/name`.
 - The `{{ }}` in the level template is wrapped in `{{` `}}`, because the chart passes the config through Helm's `tpl`.
+
+## Signed images and SBOMs checked at admission (Ticket 4.5, T122)
+
+**Pass**, 2026-12-04. A throwaway workflow on an app-repo branch (`spike-t122.yml`, run 47259801637, branch deleted) signed one existing image, the dev Notifications image `ghcr.io/rclaye/sv-notifications@sha256:397e1ea9…`, by digest. Then a Kyverno `ImageValidatingPolicy` scoped to a temporary `sv-spike` namespace checked pods against it. No image was built, `build.yml` was not changed, and sv-dev and sv-prod were not touched.
+
+Tools, pinned by commit, each release at least two weeks old: `sigstore/cosign-installer` v4.1.3 (`756fe2d…`) installing **cosign v3.1.4**, and `anchore/sbom-action` v0.24.3 (`66cbf4b…`) running **syft v1.57.2**. The cluster runs Kyverno v1.19.2.
+
+| Check | Result |
+| --- | --- |
+| Keyless signing by digest (GitHub OIDC, `id-token: write`) | Pass: no key stored; the signature recorded in Sigstore's public Rekor log |
+| SPDX SBOM attached as a signed attestation | Pass: 181 packages, SPDX 2.3, `cosign attest --type spdxjson` |
+| Where cosign v3 puts them | OCI referrers holding Sigstore bundles (`https://sigstore.dev/cosign/sign/v1` and `https://spdx.dev/Document`), not the older `.sig` and `.att` tags |
+| `cosign verify` and `verify-attestation` against the workflow's identity | Pass |
+| Kyverno reads cosign v3's bundles (the spike's main risk) | Pass: no fallback to the older format needed |
+| Audit: signed and unsigned pods | Both admitted; the unsigned one logged `no signatures found` |
+| Deny: the signed image by digest | Admitted in about 4 s (signature and SBOM attestation both checked) |
+| Deny: an unsigned image (prod's Notifications, `66c9a8c2…`) | Refused: "the image is not signed by the expected workflow" |
+| Deny: the signed image by tag | Admitted, and Kyverno pinned it to its digest (`:22a3ac4…@sha256:397e1ea…`) |
+| Deny: the signed image, with the policy expecting `build.yml@refs/heads/main` | Refused: `no matching CertificateIdentity found` |
+
+What it settles for the rollout:
+
+- **cosign v3's default format works with Kyverno 1.19.** Keep the defaults; no `--new-bundle-format=false`.
+- **Identity, not just a signature.** The policy names the issuer (`https://token.actions.githubusercontent.com`) and the exact subject `…/.github/workflows/build.yml@refs/heads/main`, so an image signed from a branch or another workflow is refused.
+- **In `build.yml`:** after Push, sign by the pushed digest and attest the syft SBOM. The job needs `id-token: write`. Pull requests sign nothing, since they push nothing.
+- **Kyverno needs outbound access** to GHCR and Sigstore's TUF and Rekor. The lab already allows this; a closed network would need a mirrored trust root (`trustedRoot`).
+- **Admission costs about 2 s per new image digest** (about 4 s against 2 s for a refusal here). Worth watching on rollouts with many pods.
+- **The order of rollout:** sign on `main` first, then sign the images already running (or wait until each service redeploys). Only then the policy for sv-dev and sv-prod in Audit, and Deny once the reports show every app image signed. Operator and platform images (CloudNativePG, RabbitMQ, Garage, Mailpit) aren't ours to sign; they stay out of scope, bound by `restrict-image-registry`'s exclusions.
+- **What stays behind:** the spike's signature and SBOM remain attached to that one Notifications image in GHCR, and its Rekor entries are permanent. They are harmless: the real policy will not accept the spike workflow's identity.
