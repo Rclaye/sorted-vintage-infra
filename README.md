@@ -102,16 +102,13 @@ Found by these checks and fixed on the way: a clock jump expiring service tokens
 
 ## What's next
 
-Project 1 closes with a retro and the deferred work (safe releases, the template service, burn-rate alerts). Then, in order: **Project 2** correlates changes with incidents, **Project 3** detects anomalies from the traffic history, **Project 4** grows the explainer into an investigator, **Project 5** adds a remediation agent whose fixes go through the same policies and pull requests as people's, and **Project 6** is a self-service portal for developers. Each is scored the same way: labels first, misses published.
+Project 1 closes with a retro and the deferred work (refusing unsigned images at admission, the template service, burn-rate alerts). Then, in order: **Project 2** correlates changes with incidents, **Project 3** detects anomalies from the traffic history, **Project 4** grows the explainer into an investigator, **Project 5** adds a remediation agent whose fixes go through the same policies and pull requests as people's, and **Project 6** is a self-service portal for developers. Each is scored the same way: labels first, misses published.
 
 ## How this was built
 
-<!-- DRAFT for Richard to rewrite in his own words before merging. -->
-I designed and built Sorted Vintage with an AI pair programmer (Claude Code) working in the terminal beside me. The split:
+I planned it before I built it. A written spec set the goals and the numbers that define "working": checkout p95 under 2 seconds, zero double-sales across 1,000 concurrent attempts, and a full rebuild from an empty host in under 30 minutes. The architecture fixed the constraints (one 16 GB machine, $0 a month, no inbound internet) and the stack. Every open question went into a numbered research note before any code was written, and the service contracts were defined before the services.
 
-- **Mine:** the goals, the architecture and every trade-off in the ADRs, what to build and in what order, and every approval. Every change went through a pull request I reviewed and merged; infrastructure applies and production promotions wait for my approval.
-- **The assistant's:** drafting code, tests, manifests and documents, running checks against the lab, and investigating failures, under the same rules as any contributor: no direct access to production, secrets kept out of files, and nothing merged without me.
-- **For the AI feature itself:** the expected cause of every scored incident was written down before the incident was caused, and every miss is published.
+The work ran in five sprints, each ending with a script that re-checks everything built so far. Choices with real trade-offs became [Architecture Decision Records (ADRs)](docs/adr/). Every check, how it was run and what happened, lives in a public [verification log](docs/verification-log.md), failures included.
 
 ## Where to look
 
