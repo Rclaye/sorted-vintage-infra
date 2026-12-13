@@ -241,7 +241,7 @@
 - [ ] T094 [P] Timed SC-001 check (onboarding under 5 minutes, listing under 2 minutes), recorded in `infra/sprints/sprint-3/evidence.md`
 - [x] T095 [P] SC-002 load check at the baseline traffic rate for 15 minutes (`make loadtest-baseline ENV=dev` in `app/Makefile`); record p95 checkout latency excluding time on the payment page
 - [x] T096 [P] Notification outage drill for SC-007 ([quickstart step 7](./quickstart.md#7-notifications-outage-sc-007)); record delivery times after recovery
-- [ ] T097 [P] Policy proof for SC-010 ([quickstart step 6](./quickstart.md#6-policy-holds-by-every-route-sc-010-fr-027)), recorded in `infra/sprints/sprint-3/evidence.md`
+- [x] T097 [P] Policy proof for SC-010 ([quickstart step 6](./quickstart.md#6-policy-holds-by-every-route-sc-010-fr-027)), recorded in `infra/sprints/sprint-3/evidence.md`
 - [x] T098 Run the full rebuild drill through Jenkins (T077), confirm SC-004, and record the time in `infra/docs/runbooks/rebuild.md`
 - [ ] T099 Build Listings in Jenkins as well as GitHub Actions (Jenkins builds run on the lab host agent; the controller on the workstation runs none); collect build time, setup effort and failure handling for the comparison article
 - [x] T100 Write `infra/sprints/sprint-4/verify_sprint4.sh` (moved from `verify_sprint3.sh` when Sprint 3 was split, 2026-11-12; it runs `verify_sprint3.sh` first) covering SC-001 to SC-010 where automatable
