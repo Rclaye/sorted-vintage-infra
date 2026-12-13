@@ -230,7 +230,7 @@
 **Independent Test**: generate `hello`, merge one PR, and see it healthy in dev with a dashboard in under 30 minutes ([quickstart step 9](./quickstart.md#9-add-a-service-from-the-template-user-story-7-sc-009)).
 
 - [x] T092 [US7] Extend the T027 template to generate `gitops/services/<name>/{base,overlays}` and a RED dashboard ConfigMap, so one PR to each repo is all a new service needs
-- [ ] T093 [US7] Generate `hello` from the template, merge its PRs, time it against SC-009, record the result in `infra/sprints/sprint-3/evidence.md`, then remove it
+- [x] T093 [US7] Generate `hello` from the template, merge its PRs, time it against SC-009, record the result in `infra/sprints/sprint-3/evidence.md`, then remove it
 
 ---
 
