@@ -2,6 +2,7 @@
 
 - **Status:** Accepted
 - **Date:** 2026-10-29
+- **Amended by:** [ADR-0007](0007-single-node-kind-and-ssh-only-access.md): one node, not one control plane and two workers (research R1, decided the same day).
 
 ## Context
 
