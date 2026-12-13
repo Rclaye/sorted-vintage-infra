@@ -77,8 +77,10 @@ else
   for ns in sv-dev sv-prod; do
     out="$(remote "printf '{}' | kubectl --context kind-$CLUSTER create --raw /api/v1/namespaces/$ns/services/http:payments:80/proxy/webhooks/stripe-connect -f - 2>&1" || true)"
     grep -q BadRequest <<<"$out" && pass "$ns refuses an unsigned Connect webhook with 400" || fail "$ns accepted or mishandled an unsigned webhook: $out"
+    # The payment-events endpoint (Sprint 3) follows the same rule.
+    out="$(remote "printf '{}' | kubectl --context kind-$CLUSTER create --raw /api/v1/namespaces/$ns/services/http:payments:80/proxy/webhooks/stripe -f - 2>&1" || true)"
+    grep -q BadRequest <<<"$out" && pass "$ns refuses an unsigned payment webhook with 400" || fail "$ns accepted or mishandled an unsigned payment webhook: $out"
   done
-  skip "/webhooks/stripe (payment events) arrives in Sprint 3"
 fi
 
 echo "Selling end to end as the verify seller (T046 to T048, T113)"
