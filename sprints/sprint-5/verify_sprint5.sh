@@ -111,8 +111,9 @@ limit="$(k "-n monitoring get statefulset tempo -o 'jsonpath={.spec.template.spe
 restarts="$(prom 'sum(changes(kube_pod_container_status_restarts_total{namespace="monitoring", pod=~"tempo-.*"}[24h]))')"
 [[ "${restarts:-0}" == 0 ]] && pass "Tempo has not restarted in 24 hours" || fail "Tempo restarted ${restarts} times in 24 hours"
 firing="$(k "get --raw '/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-alertmanager:9093/proxy/api/v2/alerts?active=true'" \
-  | jq -r '[.[].labels.alertname | select(. != "Watchdog" and . != "InfoInhibitor")] | unique | join(", ")')"
-info "alerts firing now: ${firing:-none}"
+  | jq -r '[.[].labels | select(.severity == "warning" or .severity == "critical") | .alertname] | unique | join(", ")')"
+# Info-severity alerts (CPUThrottlingHigh on the Barman sidecar's bursts) are background notes, not pages.
+info "warning or critical alerts firing now: ${firing:-none}"
 
 echo "Alerts that find problems (Ticket 5.3, T087, T123)"
 [[ "$(jq -r '[.data.groups[] | select(.name == "slo-ratios" or .name == "slo-burn") | .rules[] | select(.health == "ok")] | length' <<<"$rules")" == 24 ]] \
