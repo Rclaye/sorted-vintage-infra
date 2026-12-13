@@ -205,8 +205,8 @@
 - [x] T084 [US5] Trace continuity test in `app/tests/e2e/test_trace.py`: complete a purchase and assert, through the Tempo API, that one trace contains spans from BFF, Orders, Listings, Payments and the Notifications consume span; if the aio-pika instrumentor links instead of parenting, extract the context manually in `app/services/notifications/app/consumer.py` ([research R9](./research.md#r9-trace-context-over-rabbitmq), SC-005)
 - [x] T085 [US5] Grafana data sources in `gitops/platform/kube-prometheus-stack/values.yaml`: Tempo with trace-to-logs on `trace_id` and search by `order_id`, Loki with a derived field linking `trace_id` to Tempo
 - [x] T086 [US5] Change events in `gitops/platform/argocd-notifications/`: an `on-deployed` trigger that posts a Grafana annotation tagged `service`, `version`, `env` and writes the same fields as a JSON log line to Loki ([research R11](./research.md#r11-change-events-fr-021), FR-021)
-- [ ] T087 [P] [US5] Dashboards as code in `gitops/platform/kube-prometheus-stack/dashboards/`: one RED dashboard per service and one checkout-path dashboard, each showing deployment annotations
-- [ ] T123 [US5] Service level objectives as code: write `infra/docs/slo.md` with an availability and a latency SLI for browse (BFF and Listings) and for checkout (BFF, Orders, Payments), their targets and the error-budget window; the lab runs in sessions, so choose a window that survives the gaps and record the choice in research.md. Add the recording rules and multi-window burn-rate alerts (fast and slow burn) as `PrometheusRule` resources under `gitops/platform/observability/`, and an SLO row on the checkout-path dashboard (T087). With the traffic generator running (US6), inject one fault, and record how long the fast-burn alert takes to fire and to clear in `infra/sprints/sprint-3/evidence.md`. These alerts are the baseline that Project 2's detection is scored against (Constitution IV)
+- [x] T087 [P] [US5] Dashboards as code in `gitops/platform/kube-prometheus-stack/dashboards/`: one RED dashboard per service and one checkout-path dashboard, each showing deployment annotations
+- [x] T123 [US5] Service level objectives as code: write `infra/docs/slo.md` with an availability and a latency SLI for browse (BFF and Listings) and for checkout (BFF, Orders, Payments), their targets and the error-budget window; the lab runs in sessions, so choose a window that survives the gaps and record the choice in research.md. Add the recording rules and multi-window burn-rate alerts (fast and slow burn) as `PrometheusRule` resources under `gitops/platform/observability/`, and an SLO row on the checkout-path dashboard (T087). With the traffic generator running (US6), inject one fault, and record how long the fast-burn alert takes to fire and to clear in `infra/sprints/sprint-3/evidence.md`. These alerts are the baseline that Project 2's detection is scored against (Constitution IV)
 
 ---
 
@@ -229,7 +229,7 @@
 
 **Independent Test**: generate `hello`, merge one PR, and see it healthy in dev with a dashboard in under 30 minutes ([quickstart step 9](./quickstart.md#9-add-a-service-from-the-template-user-story-7-sc-009)).
 
-- [ ] T092 [US7] Extend the T027 template to generate `gitops/services/<name>/{base,overlays}` and a RED dashboard ConfigMap, so one PR to each repo is all a new service needs
+- [x] T092 [US7] Extend the T027 template to generate `gitops/services/<name>/{base,overlays}` and a RED dashboard ConfigMap, so one PR to each repo is all a new service needs
 - [ ] T093 [US7] Generate `hello` from the template, merge its PRs, time it against SC-009, record the result in `infra/sprints/sprint-3/evidence.md`, then remove it
 
 ---
@@ -239,8 +239,8 @@
 **Purpose**: measured success criteria, the full rebuild drill, and the write-ups.
 
 - [ ] T094 [P] Timed SC-001 check (onboarding under 5 minutes, listing under 2 minutes), recorded in `infra/sprints/sprint-3/evidence.md`
-- [ ] T095 [P] SC-002 load check at the baseline traffic rate for 15 minutes (`make loadtest-baseline ENV=dev` in `app/Makefile`); record p95 checkout latency excluding time on the payment page
-- [ ] T096 [P] Notification outage drill for SC-007 ([quickstart step 7](./quickstart.md#7-notifications-outage-sc-007)); record delivery times after recovery
+- [x] T095 [P] SC-002 load check at the baseline traffic rate for 15 minutes (`make loadtest-baseline ENV=dev` in `app/Makefile`); record p95 checkout latency excluding time on the payment page
+- [x] T096 [P] Notification outage drill for SC-007 ([quickstart step 7](./quickstart.md#7-notifications-outage-sc-007)); record delivery times after recovery
 - [ ] T097 [P] Policy proof for SC-010 ([quickstart step 6](./quickstart.md#6-policy-holds-by-every-route-sc-010-fr-027)), recorded in `infra/sprints/sprint-3/evidence.md`
 - [x] T098 Run the full rebuild drill through Jenkins (T077), confirm SC-004, and record the time in `infra/docs/runbooks/rebuild.md`
 - [ ] T099 Build Listings in Jenkins as well as GitHub Actions (Jenkins builds run on the lab host agent; the controller on the workstation runs none); collect build time, setup effort and failure handling for the comparison article
