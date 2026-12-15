@@ -238,7 +238,7 @@
 
 **Purpose**: measured success criteria, the full rebuild drill, and the write-ups.
 
-- [ ] T094 [P] Timed SC-001 check (onboarding under 5 minutes, listing under 2 minutes), recorded in `infra/sprints/sprint-3/evidence.md`
+- [x] T094 [P] Timed SC-001 check (onboarding under 5 minutes, listing under 2 minutes), recorded in `infra/sprints/sprint-3/evidence.md`
 - [x] T095 [P] SC-002 load check at the baseline traffic rate for 15 minutes (`make loadtest-baseline ENV=dev` in `app/Makefile`); record p95 checkout latency excluding time on the payment page
 - [x] T096 [P] Notification outage drill for SC-007 ([quickstart step 7](./quickstart.md#7-notifications-outage-sc-007)); record delivery times after recovery
 - [x] T097 [P] Policy proof for SC-010 ([quickstart step 6](./quickstart.md#6-policy-holds-by-every-route-sc-010-fr-027)), recorded in `infra/sprints/sprint-3/evidence.md`
