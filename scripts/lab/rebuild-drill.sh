@@ -5,8 +5,9 @@
 # backups, destroy, merge the restore PR, apply.
 #
 #   rebuild-drill.sh mark <name>     record the time of a step in $DRILL_OUT/times.txt
-#   rebuild-drill.sh preflight       read-only: restore files in initdb mode and naming the archive
-#                                    each cluster writes to, a completed base backup per cluster,
+#   rebuild-drill.sh preflight       restore files in initdb mode and naming the archive each
+#                                    cluster writes to, a fresh base backup per cluster (its only
+#                                    write: the restore then replays minutes of WAL, not a day's),
 #                                    archives current (make backups-check), then what must survive
 #   rebuild-drill.sh restore-pr      the merged restore PR: every restore file in recovery mode,
 #                                    from the archive in use to a new name
@@ -76,6 +77,33 @@ snapshot() {
     "select 'users_' || replace(r.name, '-', '_'), count(*) from user_entity u join realm r on r.id = u.realm_id group by r.name order by r.name"
 }
 
+# A base backup taken now, so a restore replays only the WAL since the drill began. On
+# 2026-12-15 the newest backup was 15 hours old and sv-dev's recovery outlasted the seed job's
+# 10-minute wait and Argo CD's sync timeout. The plugin method, as the daily ScheduledBackups.
+fresh_backup() {
+  b="drill-$(date -u +%Y%m%d%H%M%S)"
+  k -n "$1" create -f - >/dev/null <<YAML
+apiVersion: postgresql.cnpg.io/v1
+kind: Backup
+metadata:
+  name: $b
+spec:
+  cluster: { name: $2 }
+  method: plugin
+  pluginConfiguration: { name: barman-cloud.cloudnative-pg.io }
+YAML
+  log "$1/$2: base backup $b started"
+  for _ in $(seq 1 60); do
+    phase=$(k -n "$1" get backups.postgresql.cnpg.io "$b" -o jsonpath='{.status.phase}')
+    case "$phase" in
+      completed) log "$1/$2: base backup $b completed"; return 0 ;;
+      failed) die "$1/$2: base backup $b failed: $(k -n "$1" get backups.postgresql.cnpg.io "$b" -o jsonpath='{.status.error}')" ;;
+    esac
+    sleep 10
+  done
+  die "$1/$2: base backup $b not completed after 10 minutes"
+}
+
 preflight() {
   require_lab_user; require_docker; need_gitops
   rm -rf "$DRILL_OUT"; mkdir -p "$DRILL_OUT"
@@ -87,9 +115,10 @@ preflight() {
     [ "$mode" = initdb ] || die "$file on gitops main is already in recovery mode: merge it only after the destroy (runbook step 3)"
     live=$(live_archive "$ns" "$name")
     [ "$live" = "$from" ] || die "$c writes to archive '$live' but $file names '$from'"
+    fresh_backup "$ns" "$name"
     newest=$(k -n "$ns" get backups.postgresql.cnpg.io -o json | jq -r --arg n "$name" \
       '[.items[] | select(.spec.cluster.name == $n and .status.phase == "completed")] | sort_by(.status.stoppedAt) | last | .status.stoppedAt // empty')
-    [ -n "$newest" ] || die "$c has no completed base backup under '$live': take one and wait (runbook step 1)"
+    [ -n "$newest" ] || die "$c has no completed base backup under '$live' (runbook step 1)"
     log "$c: initdb mode, archiving to $live, newest completed base backup $newest"
     echo "$c $live" >>"$DRILL_OUT/archives.txt"
   done
