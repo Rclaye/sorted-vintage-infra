@@ -1,5 +1,5 @@
 Sorted Vintage — Sprint 5 Actionable Engineering Specification
-Document Status: **Draft for Richard to edit, 2026-12-11.** Scope, dates and pace checks are proposals until he agrees them.
+Document Status: **Closed 2026-12-19** (drafted 2026-12-11); results in [sprint5_retro.md](sprint5_retro.md).
 Target Release: Sprint 5, Finish Project 1 (proposed Dec 14, 2026 – Jan 4, 2027)
 Author: Platform Engineering
 Source: [sprint4_retro.md](../sprint-4/sprint4_retro.md) "Carried Into Sprint 5"; specs/001-marketplace-local-cloud/tasks.md (T087, T090, T092–T097, T099, T101, T102, T122, T123); the open checks in [docs/verification-log.md](../../docs/verification-log.md#open-checks)
