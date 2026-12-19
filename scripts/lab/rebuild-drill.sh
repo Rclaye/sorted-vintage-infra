@@ -8,7 +8,8 @@
 #   rebuild-drill.sh preflight       restore files in initdb mode and naming the archive each
 #                                    cluster writes to, a fresh base backup per cluster (its only
 #                                    write: the restore then replays minutes of WAL, not a day's),
-#                                    archives current (make backups-check), then what must survive
+#                                    archives current (make backups-check), what must survive, then
+#                                    each cluster's open WAL file closed and archived
 #   rebuild-drill.sh restore-pr      the merged restore PR: every restore file in recovery mode,
 #                                    from the archive in use to a new name
 #   rebuild-drill.sh check-data      after the rebuild: each cluster archiving to its new name, and
@@ -104,6 +105,24 @@ YAML
   die "$1/$2: base backup $b not completed after 10 minutes"
 }
 
+# Close the current WAL file and wait until the archive holds it, so everything the snapshot
+# counted is in Garage before the destroy. Postgres archives on its own only once a minute
+# (archive_timeout), and the traffic generator writes all the time: on 2026-12-18 an order
+# made a second before the snapshot was still in the open WAL file and died with the cluster.
+# Writes after this are lost in a destroy, as in a real one, but the snapshot does not count them.
+# pg_switch_wal returns the LSN just past the file it closed, so the byte before it is in that
+# file; with nothing to close (an idle cluster, as prod) it returns the start of the open file,
+# and the byte before is in the last file, already archived (seen on sv-prod, 2026-12-18).
+archive_now() {
+  wal=$(psql_on "$1" "$2" postgres 'select pg_walfile_name(pg_switch_wal() - 1)')
+  for _ in $(seq 1 36); do
+    last=$(psql_on "$1" "$2" postgres 'select coalesce(last_archived_wal, $$$$) from pg_stat_archiver')
+    if [ -n "$last" ] && [[ ! "$last" < "$wal" ]]; then log "$1/$2: WAL archived through $wal"; return 0; fi
+    sleep 5
+  done
+  die "$1/$2: WAL file $wal not archived after 3 minutes (last archived: ${last:-none})"
+}
+
 preflight() {
   require_lab_user; require_docker; need_gitops
   rm -rf "$DRILL_OUT"; mkdir -p "$DRILL_OUT"
@@ -126,6 +145,7 @@ preflight() {
   DRY_RUN=1 "$HERE/down.sh"
   snapshot >"$BEFORE"
   log "must survive the rebuild:"; sed 's/^/  /' "$BEFORE"
+  for entry in $CLUSTERS; do c=${entry%%:*}; archive_now "${c%%/*}" "${c#*/}"; done
 }
 
 restore_pr() {
