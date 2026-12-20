@@ -1,0 +1,377 @@
+openapi: 3.1.0
+info:
+  title: Sorted Vintage Change Correlator API
+  version: 0.1.0
+  description: >
+    Deterministic change correlation and release-tagged log template intelligence
+    service (Project 2, 002-change-correlation). Read-only toward cluster state.
+servers:
+  - url: http://correlator.sv-dev.svc.cluster.local:8000
+    description: In-cluster dev service
+paths:
+  /webhooks/alertmanager:
+    post:
+      summary: Receive Alertmanager firing or resolved webhook payload
+      operationId: receiveAlertmanagerWebhook
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlertmanagerPayload'
+      responses:
+        '200':
+          description: Payload processed and verdicts recorded or deduplicated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [processed, verdicts]
+                properties:
+                  processed:
+                    type: integer
+                    minimum: 0
+                  verdicts:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VerdictSummary'
+        '400':
+          description: Malformed webhook payload
+  /correlations:
+    get:
+      summary: List recent correlation verdicts
+      operationId: listCorrelations
+      parameters:
+        - name: env
+          in: query
+          schema:
+            type: string
+        - name: verdict
+          in: query
+          schema:
+            type: string
+            enum: [correlated, no_correlated_change, degraded]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: List of recent correlation verdicts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/VerdictSummary'
+  /correlations/{verdict_id}:
+    get:
+      summary: Retrieve one correlation verdict with full ranked candidate breakdown
+      operationId: getCorrelation
+      parameters:
+        - name: verdict_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Correlation verdict detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerdictDetail'
+        '404':
+          description: Verdict not found
+  /templates/new:
+    get:
+      summary: List newly seen or spiking redacted log templates by release
+      operationId: listNewTemplates
+      parameters:
+        - name: env
+          in: query
+          schema:
+            type: string
+        - name: service
+          in: query
+          schema:
+            type: string
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [new, spiking]
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: New or spiking log templates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/LogTemplateItem'
+  /healthz:
+    get:
+      summary: Liveness and readiness health check
+      operationId: healthz
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    const: ok
+  /metrics:
+    get:
+      summary: Prometheus metrics exposition (low-cardinality labels only)
+      operationId: metrics
+      responses:
+        '200':
+          description: OpenMetrics / Prometheus text format
+          content:
+            text/plain:
+              schema:
+                type: string
+components:
+  schemas:
+    AlertmanagerPayload:
+      type: object
+      required: [version, status, alerts]
+      properties:
+        version:
+          type: string
+        status:
+          type: string
+          enum: [firing, resolved]
+        groupKey:
+          type: string
+        alerts:
+          type: array
+          items:
+            $ref: '#/components/schemas/AlertmanagerAlert'
+    AlertmanagerAlert:
+      type: object
+      required: [status, labels, startsAt]
+      properties:
+        status:
+          type: string
+          enum: [firing, resolved]
+        fingerprint:
+          type: string
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        annotations:
+          type: object
+          additionalProperties:
+            type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+    VerdictSummary:
+      type: object
+      required:
+        - verdict_id
+        - incident_id
+        - alert_name
+        - env
+        - status
+        - verdict
+        - onset_at
+        - onset_source
+        - topology_source
+        - abstention_threshold
+        - ranker_config_hash
+        - latency_ms
+        - created_at
+      properties:
+        verdict_id:
+          type: string
+        incident_id:
+          type: string
+        alert_name:
+          type: string
+        env:
+          type: string
+        journey:
+          type: [string, 'null']
+        severity:
+          type: string
+        status:
+          type: string
+          enum: [firing, resolved]
+        verdict:
+          type: string
+          enum: [correlated, no_correlated_change, degraded]
+        onset_at:
+          type: string
+          format: date-time
+        onset_source:
+          type: string
+          enum: [sli_rate5m, service_red, alert_starts_at]
+        topology_source:
+          type: string
+          enum: [runtime_graph, merged, static_fallback]
+        abstention_threshold:
+          type: number
+          minimum: 0
+          maximum: 1
+        ranker_config_hash:
+          type: string
+        top_suspect_service:
+          type: [string, 'null']
+        top_suspect_version:
+          type: [string, 'null']
+        top_score:
+          type: [number, 'null']
+          minimum: 0
+          maximum: 1
+        latency_ms:
+          type: integer
+          minimum: 0
+        created_at:
+          type: string
+          format: date-time
+    VerdictDetail:
+      allOf:
+        - $ref: '#/components/schemas/VerdictSummary'
+        - type: object
+          required: [candidates]
+          properties:
+            candidates:
+              type: array
+              items:
+                $ref: '#/components/schemas/CandidateSuspect'
+    CandidateSuspect:
+      type: object
+      required:
+        - rank
+        - event_id
+        - service
+        - version
+        - revision
+        - change_type
+        - deployed_at
+        - post_onset
+        - total_score
+        - score_time
+        - score_graph
+        - score_logs
+        - new_error_templates
+        - spiking_templates
+        - reasons
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+        event_id:
+          type: string
+        service:
+          type: string
+        version:
+          type: string
+        revision:
+          type: string
+        change_type:
+          type: string
+          enum: [image_deploy, config_sync, rollback]
+        deployed_at:
+          type: string
+          format: date-time
+        post_onset:
+          type: boolean
+        total_score:
+          type: number
+          minimum: 0
+          maximum: 1
+        score_time:
+          type: number
+          minimum: 0
+          maximum: 1
+        score_graph:
+          type: number
+          minimum: 0
+          maximum: 1
+        score_logs:
+          type: number
+          minimum: 0
+          maximum: 1
+        new_error_templates:
+          type: integer
+          minimum: 0
+        spiking_templates:
+          type: integer
+          minimum: 0
+        reasons:
+          type: array
+          items:
+            type: string
+    LogTemplateItem:
+      type: object
+      required:
+        - template_id
+        - env
+        - service
+        - level
+        - template_text
+        - version
+        - status
+        - line_count
+        - rate_per_hour
+        - first_seen_at
+        - last_seen_at
+      properties:
+        template_id:
+          type: string
+        env:
+          type: string
+        service:
+          type: string
+        level:
+          type: string
+        template_text:
+          type: string
+        version:
+          type: string
+        status:
+          type: string
+          enum: [new, spiking]
+        line_count:
+          type: integer
+          minimum: 0
+        rate_per_hour:
+          type: number
+          minimum: 0
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
