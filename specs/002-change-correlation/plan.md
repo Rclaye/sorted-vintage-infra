@@ -12,7 +12,7 @@ Build Project 2 of the Sorted Vintage program across the existing three reposito
 **Language/Version**: Python 3.12 (service + offline CLI + evaluation harness); YAML/Kustomize/Helm values; PromQL/LogQL; Bash (`verify_sprint6.sh`)
 **Primary Dependencies**: FastAPI, Uvicorn, httpx (read-only HTTP client), SQLite 3 (stdlib WAL mode), OpenTelemetry SDK, Prometheus client, `drain3` (Apache 2.0, pinned release $\ge 2$ weeks old; ask before installing), Grafana dashboards-as-code (Python generator matching `checkout.py`)
 **Storage**:
-- `correlator` state: 256 MiB PVC on Kind's default `local-path` StorageClass (SQLite WAL; single replica, `Recreate` strategy)
+- `correlator` state: 256 MiB PVC on Kind's default `local-path` StorageClass (SQLite WAL; single replica, `Recreate` strategy), in the dev overlay only until prod is promoted
 - Observability persistence: static `Retain` PersistentVolumes under `/var/lab-data/monitoring/*` via Kind's existing `~/sv-data` `extraMount` (gated by Ticket 6.1 VirtioFS spike; fallback keeps Grafana on `local-path` if SQLite `flock` fails)
 **Testing**: `pytest` + `httpx` (unit, redaction 10-pattern test, contract tests, deterministic replay tests), Kyverno CI/admission tests (`scripts/policy-check.sh`), live `sv-dev` Failure Lab evaluation suite (tuning + held-out sets), `sprints/sprint-6/verify_sprint6.sh` (chains `verify_sprint5.sh`)
 **Target Platform**: single-node Kind on Docker Desktop on one 16 GB arm64 lab host (`linux/arm64` signed images), 12 GB container cap; offline CLI runs on the workstation or lab host

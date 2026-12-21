@@ -6,7 +6,7 @@ info:
     Deterministic change correlation and release-tagged log template intelligence
     service (Project 2, 002-change-correlation). Read-only toward cluster state.
 servers:
-  - url: http://correlator.sv-dev.svc.cluster.local:8000
+  - url: http://correlator.sv-dev.svc.cluster.local
     description: In-cluster dev service
 paths:
   /webhooks/alertmanager:

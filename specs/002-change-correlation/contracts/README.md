@@ -9,7 +9,7 @@
 
 ## Network and trust boundaries
 
-- **Inbound webhook (`POST /webhooks/alertmanager`)**: internal cluster traffic only from Alertmanager in `monitoring` (`http://correlator.sv-dev.svc.cluster.local:8000/webhooks/alertmanager`). No public ingress route is exposed. Protected by a shared `X-Webhook-Token` optional header or namespace-scoped NetworkPolicy (no end-user JWT).
+- **Inbound webhook (`POST /webhooks/alertmanager`)**: internal cluster traffic only from Alertmanager in `monitoring` (`http://correlator.sv-dev.svc.cluster.local/webhooks/alertmanager`). No public ingress route is exposed. Protected by a shared `X-Webhook-Token` optional header or namespace-scoped NetworkPolicy (no end-user JWT).
 - **Read-only queries (`GET /correlations*`, `GET /templates/new`)**: internal cluster / SSH port-forward inspection only. All data returned is already redacted (`FR-012`).
 - **Kubernetes API permissions**: **none** (`automountServiceAccountToken: false`, zero `Role`/`ClusterRole` bindings) per `SC-005` and Constitution Principle VIII.
 - **Outbound reads (HTTP GET only)**:
