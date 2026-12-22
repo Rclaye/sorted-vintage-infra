@@ -9,6 +9,7 @@ Run everything on the lab host as `bot`, from `~/Sorted-Vintage/src/sorted-vinta
 | Survives a destroy | Why |
 | --- | --- |
 | Garage data in `~/sv-data` on the host: listing photos and the Postgres archives (base backups and WAL) | it is outside the cluster |
+| Metrics, logs, traces, Alertmanager's silences and Grafana's own database, in `~/sv-data/monitoring` on the host (since 2026-12-21, T207; not yet proven by a drill, T226) | static `Retain` volumes outside the cluster ([below](#monitoring-data)) |
 | Terraform state and `secrets.auto.tfvars` in `~/sv-terraform` | outside any clone |
 | Database passwords, Stripe keys, the BFF, Orders, Payments and Listings client secrets, the TLS certificate | fixed values in `secrets.auto.tfvars`, so restored roles still match their Secrets |
 | Stripe connected accounts and PaymentIntents | they live in Stripe's sandboxes |
@@ -18,9 +19,76 @@ Run everything on the lab host as `bot`, from `~/Sorted-Vintage/src/sorted-vinta
 | --- | --- |
 | The Kind cluster, every pod and volume | `make rebuild`, then Argo CD syncs from Git |
 | Postgres data (sv-dev, sv-prod, Keycloak) | **only a restore** (below); without one, the databases start empty |
-| Generated values: the `notifications` and `seed` client secrets, Grafana's admin password, the BFF cookie key (everyone signs in again), `verify-seller` and `verify-buyer` passwords | Terraform makes new ones; keycloak-config-cli writes the client secrets into the realms; the seed job resets the verify users' passwords |
-| Metrics, logs and traces in Prometheus, Loki and Tempo | not kept; they start again |
+| Generated values: the `notifications` and `seed` client secrets, Grafana's admin password, the BFF cookie key (everyone signs in again), `verify-seller` and `verify-buyer` passwords, the correlator's webhook token | Terraform makes new ones; keycloak-config-cli writes the client secrets into the realms; the seed job resets the verify users' passwords |
+| The correlator's state file (`correlator-data` in `sv-dev`, on `local-path`): change events, log templates and stored verdicts | not kept; it starts empty ([below](#the-correlators-state-file)) |
 | Mail in Mailpit, messages in RabbitMQ queues | not kept (an order's event already applied is in the databases) |
+
+## Monitoring data
+
+Prometheus, Alertmanager, Grafana, Loki and Tempo each keep their data on a static PersistentVolume with reclaim policy `Retain` (gitops `platform/observability/persistent-volumes/`, T207). In the cluster the folder is `/var/lab-data/monitoring/<component>`. On the lab host it is `~/sv-data/monitoring/<component>`, through the same Kind mount as Garage. The policy `restrict-host-path-volumes` allows exactly these five volume names, each at its own folder.
+
+- **On a rebuild:** the destroy removes the volume objects, not the folders. Argo CD creates the volumes again from Git. Each is reserved for its component's claim (`claimRef`), so the claim binds to it and the component opens the data that is already there. Nothing is copied by hand.
+- **On an empty machine:** Terraform creates `~/sv-data`, and each volume creates its own folder (`type: DirectoryOrCreate`). No folder is made or filled by hand. The history starts empty.
+- **Age limits still apply:** Prometheus keeps 7 days or 4 GB, Loki 7 days and Tempo 3 days. Data older than that is gone, with or without a rebuild.
+- **There is a gap:** nothing is recorded between the destroy and the moment each component is running again.
+
+### The correlator's state file
+
+The correlator keeps its SQLite file on `correlator-data`, a 256 MiB claim on Kind's `local-path`. It is lost with the cluster, on purpose: it holds derived data (research R2, R5). After a rebuild:
+
+- **Change events come back from Loki.** With no saved position, the correlator reads the last 7 days of deploy events.
+- **Log templates start again** from the last hour of logs. In a service's first hour every template counts as `known`, so nothing is flagged as new.
+- **Stored verdicts are gone** from `GET /correlations`. The same verdicts written to Loki and to Grafana's annotations are on the monitoring volumes.
+
+### Continuity check, before and after a drill
+
+It proves that data at least 1 hour older than the teardown is still there (SC-006). Every command only reads. Run them on the lab host as `bot`.
+
+**Before** you start the drill. `MARK` is a time 2 hours ago, and each query reads the 10 minutes up to it. The lab must have been up then; if it was not, pick an earlier time when it was.
+
+```bash
+MARK=$(( $(date +%s) - 7200 )); echo "MARK=$MARK ($(jq -rn "$MARK | todate"))"
+```
+
+```bash
+mon() { kubectl --context kind-sorted-vintage get --raw "/api/v1/namespaces/monitoring/services/$1"; }
+```
+
+Prometheus, the number of samples of one series:
+
+```bash
+mon "kube-prometheus-stack-prometheus:9090/proxy/api/v1/query?query=count_over_time(up%7Bjob%3D%22apiserver%22%7D%5B10m%5D)&time=$MARK" | jq -r '.data.result[0].value[1] // "NO DATA"'
+```
+
+Loki, the number of `sv-dev` log lines:
+
+```bash
+mon "loki:3100/proxy/loki/api/v1/query?query=sum(count_over_time(%7Bnamespace%3D%22sv-dev%22%7D%5B10m%5D))&time=$MARK" | jq -r '.data.result[0].value[1] // "NO DATA"'
+```
+
+Tempo, the ID of one trace:
+
+```bash
+mon "tempo:3200/proxy/api/search?q=%7B%7D&start=$(( MARK - 600 ))&end=$MARK&limit=1" | jq -r '.traces[0].traceID // "NO DATA"'
+```
+
+If any of them prints `NO DATA`, stop: there is nothing to compare. Otherwise write `MARK` and the three answers in the table.
+
+**After** the drill, once every app is healthy, set `MARK` to the value in the table (`MARK=<epoch>`), define `mon` again, and run the Prometheus and Loki queries again. For Tempo, ask for the same trace by its ID and count its spans:
+
+```bash
+TRACE=<trace ID from the table>
+```
+
+```bash
+mon "tempo:3200/proxy/api/traces/$TRACE" | jq '[.batches[]?.scopeSpans[]?.spans[]?] | length'
+```
+
+**Pass:** the Prometheus and Loki counts are the same as before, Tempo returns the trace with at least 1 span, and `MARK` is at least 3,600 seconds before the drill's `destroy_start` time. `NO DATA`, an error or 0 spans is a fail.
+
+| Drill | `MARK` (UTC) | Destroy started (UTC) | Prometheus samples, before / after | Loki lines, before / after | Tempo trace ID, spans after | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| T226, not run yet | | | | | | |
 
 ## Rebuild without data
 
@@ -32,7 +100,7 @@ make destroy
 make rebuild
 ```
 
-Both ask before applying. `make rebuild` waits until every Argo CD app is Synced and Healthy. The databases start empty in `initdb` mode; the seed job lists the demo listings again (and creates the users), so dev is usable but has no history.
+Both ask before applying. `make rebuild` waits until every Argo CD app is Synced and Healthy. The databases start empty in `initdb` mode; the seed job lists the demo listings again (and creates the users), so dev is usable but has no orders or listings from before. Monitoring data is kept either way.
 
 ## Rebuild with the data (a restore)
 
@@ -88,7 +156,8 @@ Session restarts (SC-008) are recorded apart in [sessions.md](../../sprints/spri
 - **A cluster stays in "Setting up primary"** for more than 10 minutes: the new archive name is already in use. Use the next unused name.
 - **"a sync failed"** from the wait after a rebuild: an Argo CD sync ended Failed, usually a PostSync hook such as the seed job (the app still reads Synced/Healthy, and nothing retries it on the same commit). Read the hook's log, fix the cause, then sync that app again with the command the error prints. The seed job itself waits up to 10 minutes for Keycloak, Payments and Listings.
 - **The drill timed out at its restore-PR pause** (or any destroy left an empty host): merge the restore PR, then build `infra-terraform` with no parameters. With no Kind cluster in the state it plans the cluster only, asks "Rebuild the lab from empty?", and plans and applies the bootstrap layer after the cluster (infra #99). The data comes back as in a drill; run `rebuild-drill.sh check-data` by hand to compare the counts.
-- **Monitoring history does not survive a rebuild**: Prometheus, Loki, Tempo, Grafana and Alertmanager keep their data on `local-path` volumes inside the Kind node, not in `~/sv-data`. The verify checks that look back 24 hours or 7 days still pass on what the hour after the rebuild collected, so a pass there is not proof that history was kept.
+- **Monitoring history is missing after a rebuild**: check that every claim in `monitoring` is bound to its `monitoring-*` volume (`kubectl --context kind-sorted-vintage -n monitoring get pvc`) and that `~/sv-data/monitoring/*` holds data. The verify checks that look back 24 hours or 7 days also pass on what the hour after the rebuild collected, so a pass there is not proof that history was kept. The [continuity check](#continuity-check-before-and-after-a-drill) is.
+- **Grafana refuses the password in `grafana-admin`** after a rebuild (Argo CD's and the correlator's annotations fail with 401): expected, not seen yet, because no drill has run since T207. Grafana sets the admin password only when it creates its database. That database now survives, while Terraform generates a new password. Check the login in the next drill (T226).
 - **A service cannot reach its database** after a restore: compare the role's password with `secrets.auto.tfvars`; the fixed passwords must not have changed between the backup and the rebuild.
 
 ## Session stop and start
