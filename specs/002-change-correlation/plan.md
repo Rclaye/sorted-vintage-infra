@@ -52,19 +52,19 @@ If Checkpoint 5 pushes 24h p95 over `10.0 GiB`, disable Tempo's `metricsGenerato
 
 | Principle | Status | How the plan meets it |
 | --- | --- | --- |
-| I. Git is the only path | Pass | `correlator`, Alertmanager routing, monitoring PVs, and policy updates all deploy through PRs synced by Argo CD; Failure Lab faults injected via PRs or documented `sv-dev` toggles reverted cleanly |
+| I. Git is the only path | Pass with deviation | `correlator`, Alertmanager routing, monitoring PVs, and policy updates all deploy through PRs synced by Argo CD; every Failure Lab fault that *is* a change arrives by PR. The non-change faults cannot (the commit would itself be a change event); see Complexity Tracking |
 | II. Rebuildable from code | Pass | `/var/lab-data/monitoring/*` reuses the existing Terraform `extraMount`; `DirectoryOrCreate` handles empty hosts cleanly; rebuild drill proves `< 30 min` with `0` manual steps and history preserved (`SC-006`) |
 | III. Gate before change | Pass | `correlator` runs in `sv-dev` (prod overlay at 0 replicas behind `prod-gate`); `restrict-host-path-volumes` updated and tested in CI and at admission; image signing + SBOM enforced by Kyverno `Deny` |
 | IV. Ground truth (NON-NEGOTIABLE) | Pass | 3 tuning scenarios → ranker SHA256 frozen → $\ge 8$ pre-registered held-out Failure Lab scenarios; full precision, recall, Top-1/Top-2, abstention, latency, sample sizes, and misses published against 2 baselines |
 | V. Observable by default | Pass | `correlator` ships `/healthz`, `/metrics`, JSON logs with `trace_id`, and OTel spans via `templates/service-fastapi`, plus its own RED dashboard |
-| VI. Secure by default | Pass | Zero Kubernetes API permissions (`automountServiceAccountToken: false`); read-only telemetry queries; 10-pattern secret/PII redaction before Drain3/storage; non-root container; signed image; `grafana-admin` / webhook auth secret scoped |
+| VI. Secure by default | Pass | Zero Kubernetes API permissions (`automountServiceAccountToken: false`); read-only telemetry queries; 10-pattern secret/PII redaction before Drain3/storage; non-root container; signed image; webhook token and Grafana credential come from Terraform-created Secrets, the Grafana one being its admin account, as for Argo CD's notifications (T114); see Complexity Tracking |
 | VII. Modest app, deep platform | Pass | Zero feature additions to the marketplace itself; all work builds AIOps observability and evaluation capability |
 | VIII. Declarative, reconciled infra | Pass with deviation | Monitoring static PVs use explicit `hostPath` under `/var/lab-data/monitoring/*` (just like Garage in Project 1); see Complexity Tracking. `correlator` makes zero cluster writes — outputs go only to Loki, Grafana annotations, `/metrics`, and its own PVC |
 
 ### Post-design re-check (after Phase 1 artifacts)
 
 - Verified against [research.md](./research.md), [data-model.md](./data-model.md), [contracts/correlator.openapi.yaml](./contracts/correlator.openapi.yaml), and [contracts/evidence-bundle.schema.json](./contracts/evidence-bundle.schema.json).
-- All 8 principles remain satisfied. The single scoped deviation (`hostPath` allowlist entries for monitoring PVs) mirrors Project 1's accepted Garage pattern and is gated by an upfront VirtioFS spike.
+- All 8 principles remain satisfied, with the deviations in Complexity Tracking. The `hostPath` allowlist entries for monitoring PVs mirror Project 1's accepted Garage pattern and are gated by an upfront VirtioFS spike.
 - No LLM, no new cloud dependency, no real machine/account names (`ADR-0009`), and `$0` recurring cost preserved.
 
 ## Project Structure
@@ -152,3 +152,5 @@ sorted-vintage-gitops/
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 | --- | --- | --- |
 | Explicit `hostPath` allowlist entries for monitoring static PVs in `restrict-host-path-volumes` (Principle VIII) | Prometheus, Loki, Tempo, and Alertmanager history must survive full Kind node destruction during rebuild drills (`SC-006`) so Project 2 windows and Project 3 baselines persist | Keeping volumes on Kind's default `local-path` wipes all history on every `make rebuild` (observed in Sprint 5's Dec 15 and Dec 19 drills). Exporting/re-importing raw TSDBs in scripts adds fragile imperative backup code. Mirroring Project 1's accepted `garage-data-<env>` allowlist keeps policy tight to named PVs only. |
+| Non-change Failure Lab faults are injected by hand in `sv-dev`: Argo CD's application controller is paused and one service is scaled to 0, then the controller is restored and self-heal brings the service back (Principle I) | A non-change fault must leave no change event. A Git commit would create the very event the scenario says does not exist. Same method as Sprint 4's incidents 3 and 4 | Injecting by PR turns the scenario into a `config_sync`. Scaling without the pause is undone by self-heal in about 14 s, too short for an alert. Limits: `sv-dev` only, the non-change scenarios only, Richard approves each run, start and end times go in the scenario label, and no other sync is expected while the controller is paused, because the pause stops syncing for the whole lab, prod included |
+| Terraform creates three more Secrets: `correlator-webhook` in `sv-dev` and in `monitoring`, and `correlator-grafana` in `sv-dev` (Principles VI and VIII) | Alertmanager and `correlator` need the same token, and `correlator` needs a Grafana login, before Argo CD syncs them; no secret may be in Git. Extends Project 1's accepted bootstrap-Secrets deviation | A Grafana service account with fewer rights has to be created inside a running Grafana, which is a manual step on a clean machine (Principle II). It stays the follow-up already noted for T114 |

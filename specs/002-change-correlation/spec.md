@@ -85,7 +85,7 @@ When the lab cluster is destroyed and rebuilt from code (`make rebuild`), pre-dr
 
 ### Edge Cases
 
-- **Unrelated earlier deploy before a non-change fault**: if an innocent deploy ran 40 minutes earlier and a non-change fault (such as a silent webhook forwarder or declined-card burst) triggers an alert, the correlator must abstain (`"no correlated change"`) rather than assigning high blame solely because a change exists in the window.
+- **Unrelated earlier deploy before a non-change fault**: if an innocent deploy ran 40 minutes earlier and a non-change fault (such as a stopped checkout dependency) triggers an alert, the correlator must abstain (`"no correlated change"`) rather than assigning high blame solely because a change exists in the window.
 - **Benign distraction deploy after a faulty deploy**: when a faulty change lands in a critical checkout dependency at `t - 15m` and an unrelated benign change lands at `t - 3m`, topology reachability, per-service degradation, and new log templates must rank the faulty change above the newer benign one.
 - **Post-onset rollback or mitigation**: a deploy arriving after the measured symptom onset time (for example, a manual or automated rollback during an active outage) must be flagged as post-onset and must not outrank the pre-onset trigger.
 - **Lab wake-up and session start burst**: startup noise right after the lab host powers back on must not generate phantom new-release blame against the last deploy prior to shutdown.
@@ -99,7 +99,7 @@ When the lab cluster is destroyed and rebuilt from code (`make rebuild`), pre-dr
 
 ### Functional Requirements
 
-- **FR-001**: System MUST ingest deployment and configuration sync events emitted on arrival (service, version, gitops revision, environment, arrival timestamp) and classify each as an image deploy, a rollback to a previously seen version, or a config-only sync (version unchanged, revision changed).
+- **FR-001**: System MUST ingest deployment and configuration sync events emitted on arrival (service, version, gitops revision, environment, arrival timestamp) and classify each as an image deploy, a rollback to a previously seen version, or a config-only sync (version unchanged, revision changed). A repeated event with the same version and revision (an Argo CD self-heal or re-sync) MUST NOT become a candidate change.
 - **FR-002**: System MUST accept alert firing and resolution notifications for environment SLO and platform alerts, deduplicate repeated notifications for the same active incident window, and correlate each firing alert without blocking or failing Alertmanager delivery.
 - **FR-003**: System MUST estimate the incident symptom onset time (`t0`) from recent SLI and per-service error/latency time series over a configurable lookback window prior to alert firing, accounting for alert evaluation window lag.
 - **FR-004**: System MUST evaluate candidate changes using a service-dependency graph derived from runtime trace-generated service-map metrics, with a declarative fallback topology covering the browse and checkout paths (including asynchronous notification delivery) when runtime graph data is unavailable.
@@ -141,6 +141,7 @@ When the lab cluster is destroyed and rebuilt from code (`make rebuild`), pre-dr
 ## Assumptions
 
 - Project 1's platform remains healthy: Argo CD emits arrival change events to Loki and Grafana annotations, SLO recording rules and multi-window burn-rate alerts run in Prometheus/Alertmanager, container logs flow through Alloy with `whsec_` and Stripe key redaction, and Tempo exports traces (with service-map metrics enabled or configured).
+- Argo CD emits a change event only after a sync succeeds and the application is Healthy. A release that never becomes Healthy therefore produces no event and cannot be named as a suspect; Argo CD's own unhealthy-application alert covers it. Failure Lab bad releases must become Healthy and fail on requests.
 - The lab continues to run in working sessions on one 16 GB arm64 lab host (12 GB allocated to containers) and one workstation; no cloud spend or paid third-party services are introduced ($0 recurring cost).
 - All Failure Lab fault injections execute in `sv-dev` only; `sv-prod` remains untouched except for promoted, approved changes.
 - Because the lab produces tens of labeled incidents rather than thousands, evaluation reports exact fractions (for example, `6 of 8`) alongside percentages and avoids overclaiming statistical power.

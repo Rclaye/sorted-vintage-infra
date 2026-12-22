@@ -31,7 +31,8 @@ ssh lab 'kubectl --context kind-sorted-vintage -n monitoring get pv,pvc'
 Deploy a controlled bad release to `sv-dev` via a pull request that emits a new error log message containing a unique order ID and synthetic test value. Wait up to two 5-minute mining cycles (10 minutes max), then port-forward `correlator` locally over SSH and inspect newly flagged templates:
 
 ```bash
-curl -s http://127.0.0.1:18000/templates/new?env=sv-dev&status=new | python3 -m json.tool
+TOKEN=$(ssh lab 'kubectl --context kind-sorted-vintage -n sv-dev get secret correlator-webhook -o jsonpath={.data.token} | base64 -d')
+curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:18000/templates/new?env=sv-dev&status=new' | python3 -m json.tool
 ```
 
 **Expected**: repeated lines collapse into one wildcarded template tagged with the new release, `log_templates_new_total{service,env,level}` increments in Prometheus, the pattern shows on the **Log patterns by release** Grafana dashboard next to the deploy annotation, and the 10-pattern redaction test suite passes with zero leaks:
@@ -45,14 +46,14 @@ pytest services/correlator/tests/test_redact.py
 Allow the controlled fault in step 2 to trigger an SLO burn-rate alert (for example, `CheckoutAvailabilityFastBurn` in `sv-dev`). Measure elapsed time between Alertmanager firing and the correlation verdict arriving:
 
 ```bash
-curl -s http://127.0.0.1:18000/correlations?env=sv-dev&limit=5 | python3 -m json.tool
+curl -s -H "Authorization: Bearer $TOKEN" 'http://127.0.0.1:18000/correlations?env=sv-dev&limit=5' | python3 -m json.tool
 ```
 
 **Expected**: a `correlated` verdict appears within 30 seconds of alert arrival (`latency_ms` well below 30,000), ranks the bad release #1 with explicit `score_time`, `score_graph`, `score_logs`, and `reasons`, and writes matching structured JSON to Loki plus an annotation on Grafana anchored at `onset_at`. Revert the bad release PR afterward and confirm the alert clears.
 
 ## 4. Verify abstention on a non-change fault (`SC-003`)
 
-Induce a non-change operational fault in `sv-dev` (for example, pausing the Stripe forwarder) with no qualifying release—and run a second check with an unrelated innocent deploy roughly 40 minutes prior inside the lookback window.
+Stop dev `payments` by the method in plan.md's Complexity Tracking, with no deploy in the lookback window, until `CheckoutAvailabilityFastBurn` fires. Then run a second check with an innocent `orders` deploy about 40 minutes before the fault.
 
 **Expected**: `correlator` records `verdict: "no_correlated_change"` with `top_suspect_service: null` and `top_score` below the frozen abstention threshold (`theta`), never blaming the unrelated deploy.
 
