@@ -77,3 +77,40 @@ Masking rules applied after `redact()`: `<UUID>`, `<STRIPE_ID>` (`pi_|evt_|acct_
 - **Token-length splitting observed:** `"password": "[REDACTED]"` produces 2 whitespace tokens while `ctx=[REDACTED_STRIPE_KEY]` produces 1, splitting the same planted error into 2 clusters. Keep `sim_th` / `depth` tunable during `T228`.
 - **Avoid `jsonpickle.decode` on load:** persist templates and per-release counts in `correlator`'s SQLite tables (`data-model.md`) and rebuild Drain3's in-memory clusters from stored templates on startup (`persistence_handler=None`), eliminating any `jsonpickle` deserialization surface.
 - **Headroom:** processing 5,000 lines took **0.162 s** and **29.5 MiB** total Python process RSS (live Loki 500 lines: **0.0505 s**, **28.4 MiB** RSS), fitting well inside `correlator`'s `256Mi` container limit.
+
+## T213: What real deploy events carry, and how Loki pages (Ticket 6.3)
+
+**Done**, 2026-12-22 UTC, read-only: live Loki, Argo CD's Application history, and the deploy events saved with Sprint 4's incidents (`spikes/t126/evidence2-*.json`, outside git).
+
+### A self-heal carries the newer revision, so it looks like a config change
+
+Research R4 left this open. Loki has no self-heal since its history restarted on 2026-12-21, so the evidence is Sprint 4's incidents 2, 3 and 4 (2026-12-01), where a stopped service was restored by self-heal:
+
+| Service restored | Last gitops change to that service | Revision in the self-heal's event | What that revision changed |
+| --- | --- | --- | --- |
+| `payments` | `c9c8b39` | `2cc51e4` | only `bff`'s image tag |
+| `notifications` | `24c0a4a` | `2cc51e4` | only `bff`'s image tag |
+| `stripe-forwarder` | `567e7f3` | `2cc51e4` | only `bff`'s image tag |
+
+- **Result:** 3 of 3 carried the newest commit in the gitops repository, which had not touched the service. The version is unchanged and the revision is new, so the classifier stores a `config_sync`.
+- **Same-revision self-heals never reach Loki:** the notification is sent once per revision (`oncePer` in `argocd-notifications-cm.yaml`). The "same version and revision" rule is a safeguard, not what filters self-heals.
+- **Effect on verdicts:** a self-heal that ends a fault arrives after onset, so it cannot be the top suspect. A self-heal of a healthy service inside the lookback window can be a false `config_sync` candidate. `--git-repo` can tell the two apart offline; the live service cannot.
+
+### Other limits of the event stream
+
+- **The first event for a service is its baseline, never a candidate.** Since 2026-12-21, only `correlator` and `platform` have sent one. The first deploy of `payments`, `orders`, `listings`, `bff` or `notifications` after `correlator` starts reading will therefore not be blamed. **Before `T228`, each service in a scenario needs an earlier event stored.**
+- **A chart app's config change sends no event** if the chart version stays the same: gitops #164 changed Tempo and Prometheus, and only `platform` sent one.
+- **An app with no running image** (prod at 0 replicas, `platform`) reports the gitops commit as its version. The classifier treats those as `config_sync`, and does not call the same image coming back a `rollback`.
+
+### Loki leaves out lines when an answer is cut at the limit
+
+Paging `sv-dev` (19,906 lines in 30 minutes) by starting each page where the last one ended lost 1 to 3 lines. A page cut at the limit can lack a line from up to 1.6 s before its own end, if that line reached Loki out of order. `sources.py` never uses a cut answer: it halves the time window until the answer is whole.
+
+| Page size | Lines lost, paging from the last line | Lines lost, halving the window |
+| --- | --- | --- |
+| 499 | 3 | 0 |
+| 700 | 1 | 0 |
+| 1,000 | 1 | 0 |
+
+- **For `T214`:** lines reach Loki 1 to 2 s after their own timestamp, so the miner must stop reading a little before now, or it will skip them for good.
+- `tools/explainer`'s `loki_all` pages the old way (5,000 lines a page), so it can lose lines too. Not fixed.

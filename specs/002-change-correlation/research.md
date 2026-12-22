@@ -69,7 +69,7 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
   - Changed `version` that appeared in an earlier row for the same `(env, service)`: `rollback`.
   - Changed `version` never seen before for that `(env, service)`: `image_deploy`.
 - **Known limits**:
-  - `revision` is the whole gitops repository's commit, so a self-heal that runs after an unrelated merge can look like a `config_sync`. T213 checks real events for this; `--git-repo` can show offline whether the revision touched the service's path.
+  - `revision` is the whole gitops repository's commit, so a self-heal that runs after an unrelated merge can look like a `config_sync`. T213 confirmed this on 3 of 3 real self-heals ([spikes.md](../../sprints/sprint-6/spikes.md)); `--git-repo` can show offline whether the revision touched the service's path.
   - The event is sent only once the app is synced and Healthy, so a release that never becomes Healthy is never a candidate.
 - **Optional offline enrichment**: the workstation CLI (`correlator correlate --git-repo ...`) may optionally attach local git commit subjects and changed file counts by matching `version` (`sorted-vintage-app`) or `revision` (`sorted-vintage-gitops`). The in-cluster service holds no GitHub token.
 - **Rationale**: preserves Principle I and minimal-secret posture while covering the three change types required by `FR-001`.
