@@ -8,7 +8,7 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
 
 - **Decision**: build `correlator` as a new service in `sorted-vintage-app/services/correlator` with manifests in `sorted-vintage-gitops/services/correlator/{base,overlays/dev,overlays/prod}`, scaffolded from `templates/service-fastapi` and `templates/service-gitops` (`SC-007`). Deploy 1 replica in `sv-dev` (`strategy: Recreate` for single-writer SQLite PVC safety) and keep `sv-prod` at `0` replicas until promoted through `prod-gate`. Route Alertmanager notifications (`slo` and platform alerts, `send_resolved: true`) to `http://correlator.sv-dev.svc.cluster.local/webhooks/alertmanager`.
 - **Rationale**: reusing the golden path gives `correlator` the exact same CI gates (`pre-commit`, `secret-scan`, `build result`, SonarQube Cloud), keyless cosign signing and SPDX SBOM attestation on `main`, Kyverno `Deny` admission, OpenTelemetry instrumentation, `/healthz`, `/metrics` `ServiceMonitor`, and a generated RED dashboard with zero platform-specific exceptions. It also dogfoods Project 1's SC-009 paved road.
-- **Read-only boundary**: `correlator`'s `ServiceAccount` has **no** Kubernetes API `Role`/`ClusterRole` bindings and sets `automountServiceAccountToken: false`. All cluster inputs arrive via read-only HTTP queries to Prometheus (`:9090`), Loki (`:3100`), and Tempo (`:3200`) or Alertmanager webhook pushes; outputs go only to Loki (`/loki/api/v1/push` or structured stdout scraped by Alloy), Grafana (`/api/annotations` with a scoped secret), Prometheus scraping (`/metrics`), and `correlator`'s own SQLite PVC (`SC-005`).
+- **Read-only boundary**: `correlator`'s `ServiceAccount` has **no** Kubernetes API `Role`/`ClusterRole` bindings and sets `automountServiceAccountToken: false`. All cluster inputs arrive via read-only HTTP queries to Prometheus (`:9090`), Loki (`:3100`), and Tempo (`:3200`) or Alertmanager webhook pushes; outputs go only to Loki (`/loki/api/v1/push` or structured stdout scraped by Alloy), Grafana (`/api/annotations`, login from the `correlator-grafana` Secret), Prometheus scraping (`/metrics`), and `correlator`'s own SQLite PVC (`SC-005`).
 - **Alternatives considered**:
   - Workstation Python poller over SSH tunnels (zero cluster memory, but cannot receive Alertmanager webhooks directly or run continuously during lab sessions without a second process on the workstation).
   - Running inside `monitoring` namespace (bypasses `sv-dev` image-signature and registry enforcement in Kyverno, losing supply-chain parity).
@@ -42,17 +42,20 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
     - `0.0` if `deployed_at > startsAt`
     - capped at `0.15` (and flagged `post_onset = true`) if `deployed_at > t0 + 60s`
     - $\exp(-(t_0 - \text{deployed\_at}) / \tau)$ with $\tau = 20\text{ min}$ for changes within $[t_0 - 90\text{m}, t_0 + 60\text{s}]$, `0.0` outside that window.
-  - **Service-graph distance and symptom alignment** ($w_g = 0.35$):
-    - `1.0` if the changed service is on the alerted journey's dependency subgraph **and** shows an isolated post-deploy RED error/latency rise
-    - `0.8` if directly affected by the alerted journey (0-hop or direct edge) without isolated RED spike yet
-    - `0.5` if a 1-hop upstream/downstream dependency on the subgraph
+  - **Service-graph distance and symptom alignment** ($w_g = 0.35$), with distance counted in calls from the journey's entry service (`bff` = 0):
+    - `1.0` at any distance if the changed service is on the alerted journey's dependency subgraph **and** its own RED error/latency rise began within 15 minutes after `deployed_at`
+    - `0.8` at distance 0 or 1 without that rise (checkout: `bff`, `orders`; browse: `bff`, `listings`)
+    - `0.5` at distance 2 or more over synchronous calls (checkout: `payments`, `listings`)
+    - `0.2` if reached only over an asynchronous edge (checkout: `notifications`)
     - `0.0` if disconnected from the alerted journey (for example, `notifications` during a `BrowseAvailabilityFastBurn`).
   - **Release log-template novelty** ($w_l = 0.30$):
-    - `1.0` if at least 1 `error`-level Drain3 template was first seen on `(service, version)` after `deployed_at` (and before `startsAt`)
-    - `0.6` if an existing `error`/`warning` template's rate spiked $\ge 5\times$ compared with the prior release baseline
+    - `1.0` if at least 1 `error`-level Drain3 template was first seen on `(service, version)` within 15 minutes after `deployed_at` (and before `startsAt`)
+    - `0.6` if an existing `error`/`warning` template's rate spiked $\ge 5\times$ compared with the prior release baseline, starting within the same 15 minutes
     - `0.0` otherwise.
+    - **Why 15 minutes**: without a limit, an innocent deploy 40 minutes before a non-change fault collects the fault's own new errors and scores up to 0.70; with it, at most 0.33. The cost, to be published with the results: a release whose fault first shows more than 15 minutes after it lands can be missed. The window is part of the frozen configuration.
   - **Total score**: $S(c) = 0.35 \cdot S_{\text{time}}(c) + 0.35 \cdot S_{\text{graph}}(c) + 0.30 \cdot S_{\text{logs}}(c)$.
-  - **Abstention & tie-breaking**: initial threshold $\theta = 0.40$ (may be adjusted once on the 3 tuning scenarios, then frozen with SHA256 digest before any held-out run). If $\max_c S(c) < \theta$ or there are zero candidates, emit `verdict = "no_correlated_change"`. Ties break deterministically by higher `S_graph`, then higher `S_logs`, then closer `abs(t0 - deployed_at)`, then alphabetical `(service, version)`.
+  - **Post-onset order**: a `post_onset` candidate ranks below every pre-onset candidate, whatever its score, and is never the top suspect. The cap on time alone does not ensure this (such a deploy can still reach 0.70).
+  - **Abstention & tie-breaking**: initial threshold $\theta = 0.40$ (may be adjusted once on the 3 tuning scenarios, then frozen with SHA256 digest before any held-out run). If the highest pre-onset $S(c) < \theta$ or there are no pre-onset candidates, emit `verdict = "no_correlated_change"`. Ties break deterministically by higher `S_graph`, then higher `S_logs`, then closer `abs(t0 - deployed_at)`, then alphabetical `(service, version)`.
 - **Edge case — lab startup burst**: ignore log bursts and alert noise during the first 3 minutes after a detected gap > 10 minutes in Prometheus `up` samples (or skip known startup windows) so waking the lab host does not blame the last pre-shutdown deploy.
 - **Rationale**: every point in a verdict decomposes into exact numbers and human-readable reasons (`"deployed 11m before onset"`, `"1-hop checkout dependency"`, `"2 new error templates first seen on version abc123"`), satisfying auditability and the deterministic constraint.
 
@@ -61,9 +64,13 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
 - **Decision**: derive change classification solely from the `argocd-notifications` JSON stream already pushed to Loki (`namespace="argocd"`, `service="argocd-notifications"`, `event="deployed"` with fields `app`, `service`, `version`, `revision`, `env`) plus `correlator`'s persisted `change_events` table.
 - **Classification rule** (per `(env, service)` ordered by arrival time):
   - First ever observation of `(env, service)`: `initial_baseline` (not blamed as a change if it predates lookback).
+  - Unchanged `version` and unchanged `revision`: a re-sync (for example, self-heal restoring a service). Not stored and never a candidate.
   - Unchanged `version` with a new `revision`: `config_sync`.
   - Changed `version` that appeared in an earlier row for the same `(env, service)`: `rollback`.
   - Changed `version` never seen before for that `(env, service)`: `image_deploy`.
+- **Known limits**:
+  - `revision` is the whole gitops repository's commit, so a self-heal that runs after an unrelated merge can look like a `config_sync`. T213 checks real events for this; `--git-repo` can show offline whether the revision touched the service's path.
+  - The event is sent only once the app is synced and Healthy, so a release that never becomes Healthy is never a candidate.
 - **Optional offline enrichment**: the workstation CLI (`correlator correlate --git-repo ...`) may optionally attach local git commit subjects and changed file counts by matching `version` (`sorted-vintage-app`) or `revision` (`sorted-vintage-gitops`). The in-cluster service holds no GitHub token.
 - **Rationale**: preserves Principle I and minimal-secret posture while covering the three change types required by `FR-001`.
 
@@ -94,10 +101,11 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
     3. Downstream dependency bad image (`orders` or `payments` affecting `bff` checkout SLO) → expect downstream service #1.
     4. Config-only sync breaking `orders` (unchanged image tag, new gitops revision) → expect `orders` (`config_sync`) #1.
     5. Multi-deploy distraction window (faulty `payments` deploy at `t - 15m`, benign `notifications` or `listings` deploy at `t - 3m` before `CheckoutAvailabilityFastBurn`) → expect `payments` #1 (beats naive *"most recent deploy"*).
-    6. Non-change fault — silent Stripe forwarder (or external timeout) with **no** recent deploy → expect `no_correlated_change`.
-    7. Non-change fault — operational fault with an unrelated innocent deploy ~40 min earlier inside the lookback window → expect `no_correlated_change`.
+    6. Non-change fault — dev `payments` stopped (plan.md, Complexity Tracking) with **no** deploy in the lookback window, expected alert `CheckoutAvailabilityFastBurn` → expect `no_correlated_change`.
+    7. Non-change fault — the same fault with an innocent `orders` deploy ~40 min before it, inside the lookback window → expect `no_correlated_change`.
     8. Post-onset rollback deploy (bad `payments` release triggers onset `t0`, rollback deploys after `t0 + 60s` while alert is still burning) → expect bad release #1, rollback flagged `post_onset: true`.
     9. *(Optional bonus)* Benign deploy with no SLO alert → expect 0 false alerts and 0 false blame.
+  - **Why not the Stripe forwarder**: stopping it delays payment but no request fails, and the SLO alerts only count failed or slow browse and checkout requests, so nothing would call `correlator`.
   - **Baselines reported side-by-side**:
     - Raw T123 burn-rate alerts (detects symptom; 0% root-cause attribution).
     - Naive *"most recent deploy before alert firing"* (single-rule temporal heuristic).

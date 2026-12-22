@@ -8,6 +8,8 @@ info:
 servers:
   - url: http://correlator.sv-dev.svc.cluster.local
     description: In-cluster dev service
+security:
+  - correlatorToken: []
 paths:
   /webhooks/alertmanager:
     post:
@@ -37,6 +39,8 @@ paths:
                       $ref: '#/components/schemas/VerdictSummary'
         '400':
           description: Malformed webhook payload
+        '401':
+          description: Missing or wrong token
   /correlations:
     get:
       summary: List recent correlation verdicts
@@ -132,6 +136,7 @@ paths:
     get:
       summary: Liveness and readiness health check
       operationId: healthz
+      security: []
       responses:
         '200':
           description: Service is healthy
@@ -148,6 +153,7 @@ paths:
     get:
       summary: Prometheus metrics exposition (low-cardinality labels only)
       operationId: metrics
+      security: []
       responses:
         '200':
           description: OpenMetrics / Prometheus text format
@@ -156,6 +162,11 @@ paths:
               schema:
                 type: string
 components:
+  securitySchemes:
+    correlatorToken:
+      type: http
+      scheme: bearer
+      description: Static token from the Secret correlator-webhook (not a Keycloak JWT)
   schemas:
     AlertmanagerPayload:
       type: object

@@ -21,7 +21,7 @@ Arrival records ingested from the `argocd-notifications` Loki stream (`event="de
 | `version` | TEXT NOT NULL | Image tag (commit SHA) or chart version |
 | `revision` | TEXT NOT NULL | GitOps commit SHA synced by Argo CD |
 | `prior_version` | TEXT NULL | Previous `version` observed for `(env, service)` |
-| `change_type` | TEXT NOT NULL | Enum: `initial_baseline`, `image_deploy`, `config_sync`, `rollback` |
+| `change_type` | TEXT NOT NULL | Enum: `initial_baseline`, `image_deploy`, `config_sync`, `rollback`. A re-sync (same version and revision as the previous row) is not stored |
 | `deployed_at` | TEXT NOT NULL | UTC timestamp when Argo CD marked sync Succeeded & Healthy |
 | `ingested_at` | TEXT NOT NULL | UTC timestamp stored by `correlator` |
 
