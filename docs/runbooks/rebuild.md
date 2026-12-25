@@ -11,7 +11,7 @@ Run everything on the lab host as `bot`, from `~/Sorted-Vintage/src/sorted-vinta
 | Garage data in `~/sv-data` on the host: listing photos and the Postgres archives (base backups and WAL) | it is outside the cluster |
 | Metrics, logs, traces, Alertmanager's silences and Grafana's own database, in `~/sv-data/monitoring` on the host (since 2026-12-21, T207; not yet proven by a drill, T226) | static `Retain` volumes outside the cluster ([below](#monitoring-data)) |
 | Terraform state and `secrets.auto.tfvars` in `~/sv-terraform` | outside any clone |
-| Database passwords, Stripe keys, the BFF, Orders, Payments and Listings client secrets, the TLS certificate | fixed values in `secrets.auto.tfvars`, so restored roles still match their Secrets |
+| Database passwords, Stripe keys, the BFF, Orders, Payments and Listings client secrets, the TLS certificate, Grafana's admin password (once `scripts/secrets/add-grafana-password.sh` has run, T226) | fixed values in `secrets.auto.tfvars`, so restored roles still match their Secrets |
 | Stripe connected accounts and PaymentIntents | they live in Stripe's sandboxes |
 | Everything in the three repos | Git |
 
@@ -19,7 +19,7 @@ Run everything on the lab host as `bot`, from `~/Sorted-Vintage/src/sorted-vinta
 | --- | --- |
 | The Kind cluster, every pod and volume | `make rebuild`, then Argo CD syncs from Git |
 | Postgres data (sv-dev, sv-prod, Keycloak) | **only a restore** (below); without one, the databases start empty |
-| Generated values: the `notifications` and `seed` client secrets, Grafana's admin password, the BFF cookie key (everyone signs in again), `verify-seller` and `verify-buyer` passwords, the correlator's webhook token | Terraform makes new ones; keycloak-config-cli writes the client secrets into the realms; the seed job resets the verify users' passwords |
+| Generated values: the `notifications` and `seed` client secrets, the BFF cookie key (everyone signs in again), `verify-seller` and `verify-buyer` passwords, the correlator's webhook token | Terraform makes new ones; keycloak-config-cli writes the client secrets into the realms; the seed job resets the verify users' passwords |
 | The correlator's state file (`correlator-data` in `sv-dev`, on `local-path`): change events, log templates and stored verdicts | not kept; it starts empty ([below](#the-correlators-state-file)) |
 | Mail in Mailpit, messages in RabbitMQ queues | not kept (an order's event already applied is in the databases) |
 
@@ -157,7 +157,7 @@ Session restarts (SC-008) are recorded apart in [sessions.md](../../sprints/spri
 - **"a sync failed"** from the wait after a rebuild: an Argo CD sync ended Failed, usually a PostSync hook such as the seed job (the app still reads Synced/Healthy, and nothing retries it on the same commit). Read the hook's log, fix the cause, then sync that app again with the command the error prints. The seed job itself waits up to 10 minutes for Keycloak, Payments and Listings.
 - **The drill timed out at its restore-PR pause** (or any destroy left an empty host): merge the restore PR, then build `infra-terraform` with no parameters. With no Kind cluster in the state it plans the cluster only, asks "Rebuild the lab from empty?", and plans and applies the bootstrap layer after the cluster (infra #99). The data comes back as in a drill; run `rebuild-drill.sh check-data` by hand to compare the counts.
 - **Monitoring history is missing after a rebuild**: check that every claim in `monitoring` is bound to its `monitoring-*` volume (`kubectl --context kind-sorted-vintage -n monitoring get pvc`) and that `~/sv-data/monitoring/*` holds data. The verify checks that look back 24 hours or 7 days also pass on what the hour after the rebuild collected, so a pass there is not proof that history was kept. The [continuity check](#continuity-check-before-and-after-a-drill) is.
-- **Grafana refuses the password in `grafana-admin`** after a rebuild (Argo CD's and the correlator's annotations fail with 401): expected, not seen yet, because no drill has run since T207. Grafana sets the admin password only when it creates its database. That database now survives, while Terraform generates a new password. Check the login in the next drill (T226).
+- **Grafana refuses the password in `grafana-admin`** after a rebuild (Argo CD's and the correlator's annotations fail with 401): Grafana sets the admin password only when it creates its database, and that database survives. The password must be fixed in `secrets.auto.tfvars` before the destroy (`scripts/secrets/add-grafana-password.sh`); without it, Terraform generates a new one. Not proven by a drill yet (T226).
 - **A service cannot reach its database** after a restore: compare the role's password with `secrets.auto.tfvars`; the fixed passwords must not have changed between the backup and the rebuild.
 
 ## Session stop and start

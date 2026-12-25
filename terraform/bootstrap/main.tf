@@ -65,12 +65,13 @@ module "argocd_bootstrap" {
 module "secrets" {
   source = "../modules/secrets"
 
-  environments    = var.environments
-  garage          = var.garage
-  keycloak        = var.keycloak
-  seed_sellers    = var.seed_sellers
-  tls_certificate = var.tls_certificate
-  tls_private_key = var.tls_private_key
+  environments           = var.environments
+  garage                 = var.garage
+  keycloak               = var.keycloak
+  seed_sellers           = var.seed_sellers
+  grafana_admin_password = var.grafana_admin_password
+  tls_certificate        = var.tls_certificate
+  tls_private_key        = var.tls_private_key
 }
 
 variable "cluster_state_path" {
@@ -128,5 +129,12 @@ variable "tls_certificate" {
 variable "tls_private_key" {
   description = "Private key for the mkcert certificate (PEM). Set in secrets.auto.tfvars."
   type        = string
+  sensitive   = true
+}
+
+variable "grafana_admin_password" {
+  description = "Grafana's admin password, fixed so it still matches Grafana's database after a rebuild (T226). Null: Terraform generates one."
+  type        = string
+  default     = null
   sensitive   = true
 }
