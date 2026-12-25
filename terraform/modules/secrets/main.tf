@@ -179,6 +179,13 @@ resource "random_password" "grafana_admin" {
   special = false
 }
 
+# Grafana sets the admin password only when it creates its database, and since T207 that database
+# survives a rebuild. So the lab fixes the password in secrets.auto.tfvars, as for the databases
+# (scripts/secrets/add-grafana-password.sh). Without it (a clean machine), the generated one is used.
+locals {
+  grafana_admin_password = var.grafana_admin_password != null ? var.grafana_admin_password : random_password.grafana_admin.result
+}
+
 resource "kubernetes_secret_v1" "grafana_admin" {
   metadata {
     name      = "grafana-admin"
@@ -187,7 +194,7 @@ resource "kubernetes_secret_v1" "grafana_admin" {
 
   data = {
     "admin-user"     = "admin"
-    "admin-password" = random_password.grafana_admin.result
+    "admin-password" = local.grafana_admin_password
   }
 }
 

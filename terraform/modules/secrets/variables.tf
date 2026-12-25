@@ -92,3 +92,15 @@ variable "seed_sellers" {
     error_message = "Each seed seller needs its own Stripe account: an account id appears twice."
   }
 }
+
+variable "grafana_admin_password" {
+  description = "Grafana's admin password, fixed so it still matches Grafana's database after a rebuild (T226). Null: Terraform generates one."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.grafana_admin_password == null || length(coalesce(var.grafana_admin_password, "-")) >= 20
+    error_message = "Grafana's admin password needs at least 20 characters."
+  }
+}
