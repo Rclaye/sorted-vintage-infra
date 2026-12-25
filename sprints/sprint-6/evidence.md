@@ -11,6 +11,7 @@ Tuning runs check the machinery and may change the ranker's settings. They count
 | `tuning-config-bff` | The dev BFF's Orders address, by a gitops change (no new image) | `bff`, `config_sync` | `bff`, `config_sync`, score 0.600; next candidate 0.176 | Yes | Right too |
 | `tuning-bad-orders` | A new dev Orders image that answers 500 to every checkout | `orders`, `image_deploy`, version `c19a9cbb99d7` | `orders`, `config_sync`, version `b80e8d879aa4` (the old one), score 0.955 | **No** | Wrong too, for the same reason |
 | `tuning-bad-orders-repeat` (extra) | Another new dev Orders image that answers 500 to every checkout, after the deploy event was fixed | `orders`, `image_deploy`, version `0a840680a78c` | `orders`, `image_deploy`, version `0a840680a78c`, score 0.971; no other candidate | Yes | Right too |
+| `tuning-orders-stopped` | Dev Orders stopped by hand, no deploy in the last 90 minutes | `no_correlated_change` | `no_correlated_change` | Yes | Right too: no deploy to blame |
 
 Ranker settings so far: unchanged, `ranker_config_hash` `8bc8667f440a6188b45233659cdaae2cf1a442a4ca00fa8c85449518953a7a4e`. Not frozen yet (T229).
 
@@ -84,3 +85,27 @@ An extra tuning run, to prove the fix (gitops #180). It replaces nothing: run 2 
 - **This run does not show the ranker beating the simple rule:** the bad release was also the latest deploy.
 
 Files: `scenarios/tuning/tuning-bad-orders-repeat.label.json`, `.json` (the bundle) and `.verdict.json` (the live verdict).
+
+### Run 3: `tuning-orders-stopped`, 2026-12-25
+
+| Moment | Time |
+| --- | --- |
+| Label written | 02:07:52 |
+| Dev Orders stopped by hand, Argo CD paused | 19:29:48 |
+| Trouble began, as the correlator worked it out | 19:31:28 |
+| `CheckoutAvailabilityFastBurn` fired | 19:39:58, 10 min 10 s after the fault |
+| Verdict | 19:40:00.17, 2.1 s after the alert |
+| Argo CD started again | 19:42:55 |
+| Orders running again | 19:43:21 |
+| All checkout alerts cleared | by 20:11:02 |
+
+- **The correlator was right:** it blamed nothing.
+- **The replay agrees:** the saved bundle gives the same verdict as the live run.
+- **This was the easy form of the question.** No deploy fell in the 90 minutes before the alert, so there was no candidate. The last one, `orders` `28dfcc3b5193`, was 150 minutes old. The harder form, an innocent deploy inside the 90 minutes, is held-out run 7.
+- **This run does not show the ranker beating the simple rule** either.
+- **How it was broken:** Argo CD's controller was paused for the whole lab, prod included, for 13 min 7 s from the moment Orders was stopped, so that it would not start Orders again. Once it ran again it brought Orders back by itself.
+- **Start time chosen for the traffic, not the answer:** dev traffic rises and falls over 2 hours, and the start was moved from 18:40 to about 19:30 UTC so the alert would come well inside the 25-minute limit.
+
+Files: `scenarios/tuning/tuning-orders-stopped.label.json`, `.json` (the bundle) and `.verdict.json` (the live verdict).
+
+In this bundle and the one of run 2's repeat, one RabbitMQ log line named a generated user. The name is replaced by `<generated-user>`; the replays are unchanged.
