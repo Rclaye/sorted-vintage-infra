@@ -53,7 +53,7 @@ Files: `scenarios/tuning/tuning-config-bff.label.json`, `.json` (the bundle) and
 - **Cause:** Argo CD's deploy event, not the ranking. The event takes its version from the first image in the app's list of running images, which is in alphabetical order. While the old pod is still stopping, the list holds both images. The raw event in Loki has the old version (`b80e8d8…`) with the new gitops commit.
 - **Seen on the next release:** the clean Orders image (`737077a…`, app #59) rolled out at 03:54 with the list read every second. Both images were in it when the event was sent. This time the new one came first, so the version was right by luck.
 - **So any image release can be recorded wrongly,** depending on how the two versions sort. The rollback was too: it was recorded as another config change. The Grafana deploy markers read the same field.
-- **Fix, not merged yet:** gitops #180 takes the version from the image the sync deployed. This run stays a miss.
+- **Fix:** gitops #180, merged 03:57:11, takes the version from the image the sync deployed. Still to prove: the next image release to dev is recorded with its own version. This run stays a miss.
 - **Logs helped here:** the new `KeyError` was seen as a new pattern, though filed under the wrong version for the same reason.
 
 Files: `scenarios/tuning/tuning-bad-orders.label.json`, `.json` (the bundle) and `.verdict.json` (the live verdict).
