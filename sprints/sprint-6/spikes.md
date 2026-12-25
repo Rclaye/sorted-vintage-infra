@@ -35,11 +35,28 @@ Cluster `sorted-vintage` up 8 hours (rebuilt cleanly by Sprint 5 drill build 88)
 
 ## T202: Tempo `metricsGenerator` (`service_graphs`) memory headroom (Ticket 6.1)
 
-**Baseline measured; live enablement pending `T207` / Ticket 6.4** (2026-12-20 UTC).
+**Pass** (live trial below). Baseline, 2026-12-20 UTC:
 
 - Live `ConfigMap/tempo` has no `metrics_generator` section, and `traces_service_graph_request_total` is empty in Prometheus.
 - Tempo `2.9.0` (chart `1.24.4`) peaked at **`827.4 MiB`** over 24h under its `1,280 MiB` limit (`452.6 MiB` headroom), and total cluster pod p95 is **`8.95 GiB`** (`1.05 GiB` below the `10.0 GiB` trigger).
 - Because `tempo:2.9.0` is not in outer Docker (no network pull run), measure the exact RSS delta after enabling `metrics_generator` (`service-graphs`) inside `gitops/platform/observability/application.yaml` (or keep the static fallback dependency graph primary in `T219` if Tempo nears `1,100 MiB`).
+
+### Live trial and Memory Checkpoint 5 (T202, T211, T240): pass, 2026-12-25 UTC
+
+`service-graphs` and Prometheus's remote-write receiver have been on since 2026-12-22 02:38 UTC (gitops #164). The 24 hours count from 02:44 UTC, after the restart settled, with the lab's baseline traffic and `correlator-dev` running. The check ran late, on 2026-12-25 00:46 UTC, so it also covers the 70 hours up to then. Every minute has data in both windows.
+
+| | Limit for a pass | 24 h | 70 h |
+| --- | --- | --- | --- |
+| All pods, p95 | 10 GiB | **9.32 GiB** | 9.31 GiB |
+| All pods, peak | | 9.62 GiB | 9.62 GiB |
+| Tempo working set, peak | 1,100 MiB | **845 MiB** | 996 MiB |
+| Prometheus working set, peak | no OOM kill (1,024 MiB) | 857 MiB | 857 MiB |
+| Restarts and OOM kills | 0 for Tempo and Prometheus | 0 | 0 |
+
+- **Before the trial** the pods' p95 was 9.26 GiB and Tempo's peak 996 MiB, so the service graph has no clear cost. It adds 276 series.
+- **0.68 GiB is left below the trigger.** The log miner was still off (`LOKI_URL` not set), so its memory is not in these figures.
+- **Paging went up after the 24 hours, cause not found.** From about 2026-12-23 15:00 UTC the node's major page faults rose from about 50-110 to 350-1,070 a second, with peaks every 30 minutes, and disk reads from about 160 to 250-370 MB/s. `NodeMemoryMajorPagesFaults` fires on and off. Nothing was deployed then and nothing else runs in Docker on the host. Available memory did not fall (about 2.4 GiB). Containers account for about 125 faults a second, the Kyverno background controller for 70 of them (limit 128 MiB). It began 36 hours into the trial, so the trial is not ruled out as a cause.
+- **A false critical alert:** `AlertmanagerClusterCrashlooping` fired on 2026-12-24, but Alertmanager did not restart. Its reported start time moved, and so did the node's boot time (27 changes in 36 hours), which points at the VM's clock being adjusted.
 
 ## T203: `drain3==0.9.11` dependency check, redaction and benchmark (Ticket 6.1)
 
