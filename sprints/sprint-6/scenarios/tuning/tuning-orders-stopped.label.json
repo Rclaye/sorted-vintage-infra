@@ -1,0 +1,12 @@
+{
+  "scenario_id": "tuning-orders-stopped",
+  "split": "tuning",
+  "category": "non_change_no_deploy",
+  "registered_at": "2026-12-25T02:07:52Z",
+  "expected_alert": "CheckoutAvailabilityFastBurn",
+  "expected_verdict": "no_correlated_change",
+  "expected_culprit_service": null,
+  "expected_culprit_version": null,
+  "expected_change_type": null,
+  "rubric": "Dev Orders is scaled to 0 by hand while Argo CD's application controller is paused, at least 90 minutes after the last deploy in sv-dev, so no change caused the failure. Right only if the first verdict on CheckoutAvailabilityFastBurn in sv-dev is no_correlated_change. Any suspect is a false blame; degraded or no verdict is a miss."
+}

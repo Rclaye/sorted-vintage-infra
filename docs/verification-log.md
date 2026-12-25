@@ -415,3 +415,13 @@ Times are UTC; the first full cycle, 2026-12-01 00:15–02:15 UTC, was the eveni
 | `correlator-prod` exists at 0 replicas | Live objects | Pass: Synced/Healthy, 0/0; 48 of 48 Argo CD apps Synced/Healthy | 2026-12-21 | gitops #162 |
 
 Startup cost, not a check: as the correlator started, the node's major page faults rose from under 250/s to about 6,000/s and the disk queue from under 2 to 73, for about 3 minutes; two node alerts went pending. At 23:34:28 faults were down to 900/s and falling, with 2.6 GiB available and no restarts. All pods together: 8.9 GiB then, against the 10 GiB trigger. The 24-hour figure is T211.
+
+### Ticket 6.4: Alerts reach the correlator, and it answers (T221–T224, T236, T237)
+
+| Check | How | Result | Date | Evidence |
+| --- | --- | --- | --- | --- |
+| The correlator's three Secrets exist (T237) | infra #112 applied by Jenkins build 100, approved by Richard; `verify_sprint6.sh` | Pass: 4 added, live since 01:03:51 UTC: `correlator-webhook` in `sv-dev` and `monitoring` with the same token, `correlator-grafana` in `sv-dev`. The build itself ended red later, at the verify stage, for the missing SonarQube Cloud check (T204) | 2026-12-25 | infra #112 |
+| Every route but `/healthz` and `/metrics` needs the token (T222) | Requests with no token, a wrong one and the right one | Pass: 401, 401 and 200. Not finished: gitops still sets three unused `JWT_*`/`JWKS_URL` values | 2026-12-25 | app #56, gitops #169 |
+| SC-001, live: a verdict within 30 s of the alert (T221, T224) | A real alert, not a synthetic webhook: `CheckoutAvailabilityFastBurn` in `sv-dev` during tuning run 1 ([evidence.md](../sprints/sprint-6/evidence.md)) | Pass, one alert: started 01:52:58.05, verdict stored 01:52:59.68, **1.6 s** later (347 ms of it the correlator's own); the same verdict in Loki, on `/correlations`, in `change_correlations_total` and as a Grafana annotation | 2026-12-25 | this row |
+| A saved incident replays to the live verdict (T223, T236) | `capture` on tuning run 1, then `correlate` on the saved bundle | Pass: same verdict, suspect and score (`bff` `config_sync`, 0.600) | 2026-12-25 | [tuning-config-bff.json](../sprints/sprint-6/scenarios/tuning/tuning-config-bff.json) |
+| Sprint 6's own checks (T233) | `ONLY_SPRINT6=1 verify_sprint6.sh` from the workstation, twice: after the deploy and after tuning run 1 | Pass both times: 10 of 10; pods' 24-hour p95 9.29 and 9.30 GiB. Open: the whole chain, and Jenkins (T204) | 2026-12-25 | this row |

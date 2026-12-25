@@ -59,10 +59,10 @@ Stop dev `payments` by the method in plan.md's Complexity Tracking, with no depl
 
 ## 5. Reproduce the frozen Failure Lab scorecard offline (`SC-002`)
 
-From `sorted-vintage-app` (pointing at the saved `EvidenceBundle` files in `sorted-vintage-infra/sprints/sprint-6/scenarios/held_out`):
+From `services/correlator` in `sorted-vintage-app`, with `sorted-vintage-infra` cloned beside it. `HASH` is the `ranker_config_hash` recorded at the freeze in `sprints/sprint-6/evidence.md`; held-out runs are not scored without it:
 
 ```bash
-python3 -m app.cli score --scenarios ../sorted-vintage-infra/sprints/sprint-6/scenarios/held_out
+python3 -m app.cli score --scenarios ../../../sorted-vintage-infra/sprints/sprint-6/scenarios/held_out --expected-hash HASH --markdown
 ```
 
 **Expected**: deterministic offline scoring completes in under 5 seconds per scenario and prints the exact `ranker_config_hash`, Top-1/Top-2 accuracy, precision, recall, non-change false-blame count, latency, side-by-side comparison against raw burn-rate alerts and naive *"most recent deploy"*, and every missed scenario matching `sprints/sprint-6/evidence.md`.

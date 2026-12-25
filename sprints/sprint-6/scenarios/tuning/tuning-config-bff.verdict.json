@@ -1,0 +1,106 @@
+{
+  "verdict_id": "01a2aae6-c31f-757f-b5c5-14028936875e",
+  "incident_id": "766473fd262bdedc6248f90774bf0508e29050f168e2456bdadf62e3ae28afdd",
+  "alert_name": "CheckoutAvailabilityFastBurn",
+  "env": "sv-dev",
+  "journey": "checkout",
+  "severity": "critical",
+  "status": "firing",
+  "verdict": "correlated",
+  "onset_at": "2026-12-25T01:49:58.000000Z",
+  "onset_source": "sli_rate5m",
+  "topology_source": "merged",
+  "abstention_threshold": 0.4,
+  "ranker_config_hash": "8bc8667f440a6188b45233659cdaae2cf1a442a4ca00fa8c85449518953a7a4e",
+  "top_suspect_service": "bff",
+  "top_suspect_version": "c2f6dbfa8508",
+  "top_score": 0.600453,
+  "latency_ms": 347,
+  "created_at": "2026-12-25T01:52:59.680556Z",
+  "candidates": [
+    {
+      "rank": 1,
+      "event_id": "684345b925cdebcd769ebf7b806761c9d8cf13f7205a2e8e3b8dbc25a72abe58",
+      "service": "bff",
+      "version": "c2f6dbfa8508",
+      "revision": "999ae7d",
+      "change_type": "config_sync",
+      "deployed_at": "2026-12-25T01:48:12.161708Z",
+      "post_onset": false,
+      "total_score": 0.600453,
+      "score_time": 0.915579,
+      "score_graph": 0.8,
+      "score_logs": 0.0,
+      "new_error_templates": 0,
+      "spiking_templates": 0,
+      "reasons": [
+        "deployed 1 min 46 s before onset",
+        "the checkout entry point",
+        "no new or spiking error templates"
+      ]
+    },
+    {
+      "rank": 2,
+      "event_id": "68a6b2bd6a8f589e1f31a674bfbeaf02fdb8a92bfb75572b4d48b3a232d1cfb1",
+      "service": "correlator",
+      "version": "b516a641ecb8",
+      "revision": "29e08cc",
+      "change_type": "image_deploy",
+      "deployed_at": "2026-12-25T01:36:13.277198Z",
+      "post_onset": false,
+      "total_score": 0.176032,
+      "score_time": 0.502948,
+      "score_graph": 0.0,
+      "score_logs": 0.0,
+      "new_error_templates": 0,
+      "spiking_templates": 0,
+      "reasons": [
+        "deployed 13 min 45 s before onset",
+        "not part of the checkout journey",
+        "no new or spiking error templates"
+      ]
+    },
+    {
+      "rank": 3,
+      "event_id": "c3b4dbe13ea6819949bbf9f418bd6bb095dafb479f67eb543cc663ab9b0ee3a2",
+      "service": "correlator",
+      "version": "97d9ce9ee645",
+      "revision": "a0b042b",
+      "change_type": "image_deploy",
+      "deployed_at": "2026-12-25T01:16:16.120604Z",
+      "post_onset": false,
+      "total_score": 0.064912,
+      "score_time": 0.185463,
+      "score_graph": 0.0,
+      "score_logs": 0.0,
+      "new_error_templates": 0,
+      "spiking_templates": 0,
+      "reasons": [
+        "deployed 33 min 42 s before onset",
+        "not part of the checkout journey",
+        "no new or spiking error templates"
+      ]
+    },
+    {
+      "rank": 4,
+      "event_id": "24adf8084db2e724bea4368b198c8aa28a741405b275f37358dff7ca8921f3ba",
+      "service": "correlator",
+      "version": "4952c2bdca9a",
+      "revision": "e5fa925",
+      "change_type": "config_sync",
+      "deployed_at": "2026-12-25T01:09:40.943599Z",
+      "post_onset": false,
+      "total_score": 0.046699,
+      "score_time": 0.133425,
+      "score_graph": 0.0,
+      "score_logs": 0.0,
+      "new_error_templates": 0,
+      "spiking_templates": 0,
+      "reasons": [
+        "deployed 40 min 17 s before onset",
+        "not part of the checkout journey",
+        "no new or spiking error templates"
+      ]
+    }
+  ]
+}

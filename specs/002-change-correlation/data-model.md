@@ -84,7 +84,7 @@ One persisted deterministic verdict per deduplicated incident window.
 | `status` | TEXT NOT NULL | Alert lifecycle: `firing`, `resolved` |
 | `verdict` | TEXT NOT NULL | Enum: `correlated`, `no_correlated_change`, `degraded` |
 | `abstention_threshold` | REAL NOT NULL | Frozen `theta` used (initial `0.40`) |
-| `ranker_config_hash` | TEXT NOT NULL | SHA256 of all ranking settings (weights, `tau`, `theta`, windows, onset settings and the static journey map) and the source of `ranker.py`, `onset.py` and `topology.py` |
+| `ranker_config_hash` | TEXT NOT NULL | SHA256 of all ranking settings (weights, `tau`, `theta`, windows, onset settings and the static journey map) and the source of `ranker.py`, `onset.py`, `topology.py` and `correlate.py` |
 | `starts_at` | TEXT NOT NULL | Alert `startsAt` UTC |
 | `ends_at` | TEXT NULL | Alert `endsAt` UTC (when resolved) |
 | `onset_at` | TEXT NOT NULL | Estimated symptom onset `t0` UTC |
