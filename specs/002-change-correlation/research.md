@@ -30,12 +30,13 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
 - **Decision**: rank candidate changes with a strictly deterministic, explainable weighted score $S(c) \in [0, 1]$ and an explicit abstention threshold $\theta$. No LLM participates in Project 2 ranking (deferred to Project 4 Investigator).
 - **Symptom onset estimation (`t0`)**:
   - Multi-window burn-rate alerts lag real fault onset (for example, the Sprint 5 timed drill fired `CheckoutAvailabilityFastBurn` 24 minutes after the bad deploy). Using `alert.startsAt` directly penalizes the true culprit relative to a later benign deploy.
-  - Query Prometheus over `[startsAt - 90m, startsAt]` at `30s` step for `slo:<sli>:bad_ratio_rate5m` (and per-service 5xx / latency ratios when available). Define `t0` as the earliest timestamp where the bad ratio stays above $1\times$ budget burn for at least two consecutive samples leading into the alert. Record `onset_source` (`sli_rate5m`, `service_red`, or `alert_starts_at` fallback).
+  - Query Prometheus over `[startsAt - 90m, startsAt]` at `30s` step for `slo:<sli>:bad_ratio_rate5m` (and per-service 5xx / latency ratios when available). Define `t0` as the start of the run of bad samples (above $1\times$ budget burn, at least two) that leads into the alert. Gaps of up to 3 minutes between bad samples are bridged, so an earlier, separate blip is not reached. Record `onset_source` (`sli_rate5m`, `service_red`, or `alert_starts_at` fallback).
 - **Service dependency graph**:
   - Primary source: query Prometheus `traces_service_graph_request_total` (Tempo metrics-generator `service-graphs` processor) over the trailing 24 hours for directed edges `(client -> server)`. During Ticket 6.1/6.4, verify whether Tempo's `metricsGenerator` is enabled in `gitops/platform/observability/application.yaml` and measure its memory cost; keep it enabled only if Tempo stays comfortably under its 1280 MiB limit.
   - Declarative fallback map (always merged for cold starts or if metrics-generator stays off):
     - `browse` journey: `bff -> listings`
     - `checkout` journey: `bff -> orders -> {listings, payments}`, async `orders -> notifications`
+  - **Decided 2026-12-22 (T219):** the static map decides which services are on a journey and how far away they are. Live service-graph edges only confirm it: they never shorten a distance and never add a service, because the live graph mixes the calls of every journey.
   - Record `topology_source` (`runtime_graph`, `merged`, or `static_fallback`) on every verdict.
 - **Weighted score formula**:
   - **Temporal proximity** ($w_t = 0.35$):
@@ -56,6 +57,8 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
   - **Total score**: $S(c) = 0.35 \cdot S_{\text{time}}(c) + 0.35 \cdot S_{\text{graph}}(c) + 0.30 \cdot S_{\text{logs}}(c)$.
   - **Post-onset order**: a `post_onset` candidate ranks below every pre-onset candidate, whatever its score, and is never the top suspect. The cap on time alone does not ensure this (such a deploy can still reach 0.70).
   - **Abstention & tie-breaking**: initial threshold $\theta = 0.40$ (may be adjusted once on the 3 tuning scenarios, then frozen with SHA256 digest before any held-out run). If the highest pre-onset $S(c) < \theta$ or there are no pre-onset candidates, emit `verdict = "no_correlated_change"`. Ties break deterministically by higher `S_graph`, then higher `S_logs`, then closer `abs(t0 - deployed_at)`, then alphabetical `(service, version)`.
+  - **Start of the log and RED windows (decided 2026-12-22, T220):** both 15-minute windows start 60 seconds before `deployed_at`. The deploy event is written 10 to 35 seconds after new pods start, so a release's first errors can come before its own event.
+- **What the freeze hash covers (decided 2026-12-22, T220)**: `ranker_config_hash` is a SHA256 over every setting and the source of `ranker.py`, `onset.py` and `topology.py`. A change to any of them changes the hash.
 - **Edge case — lab startup burst**: ignore log bursts and alert noise during the first 3 minutes after a detected gap > 10 minutes in Prometheus `up` samples (or skip known startup windows) so waking the lab host does not blame the last pre-shutdown deploy.
 - **Rationale**: every point in a verdict decomposes into exact numbers and human-readable reasons (`"deployed 11m before onset"`, `"1-hop checkout dependency"`, `"2 new error templates first seen on version abc123"`), satisfying auditability and the deterministic constraint.
 
@@ -109,6 +112,13 @@ Decisions made during Project 2 planning, reusing the patterns and constraints e
   - **Baselines reported side-by-side**:
     - Raw T123 burn-rate alerts (detects symptom; 0% root-cause attribution).
     - Naive *"most recent deploy before alert firing"* (single-rule temporal heuristic).
+  - **Counting rules (fixed 2026-12-22, before any scored run)**:
+    - Precision = right suspects / all runs where a change was blamed.
+    - Recall = right suspects / all runs a change caused.
+    - Blaming the wrong change lowers both.
+    - Blaming a change when none was at fault lowers precision, and is also counted as false blame.
+    - A correct abstention is reported separately.
+    - A degraded or missing verdict is a miss and stays in the totals.
   - **Reporting honesty**: report exact fractions (`k of n`), sample sizes, confidence notes, latency p50/p95, and **every miss or wrong verdict** with root-cause notes (for example, missed onset estimation or unclustered log noise).
 
 ## R7. Memory budget and third-party dependency (`drain3`)

@@ -441,3 +441,43 @@ resource "kubernetes_secret_v1" "bff_session" {
     "cookie-key" = random_password.bff_session[each.key].result
   }
 }
+
+# Project 2 (T237): the one token Alertmanager sends to the correlator's webhook. The same value in
+# both namespaces: Alertmanager reads it in monitoring, the correlator checks it in sv-dev.
+# Generated here like Grafana's admin password, so secrets.auto.tfvars does not change.
+resource "random_password" "correlator_webhook" {
+  length  = 48
+  special = false
+}
+
+resource "kubernetes_secret_v1" "correlator_webhook" {
+  for_each = {
+    "sv-dev"     = kubernetes_namespace_v1.env["dev"].metadata[0].name
+    "monitoring" = kubernetes_namespace_v1.monitoring.metadata[0].name
+  }
+
+  metadata {
+    name      = "correlator-webhook"
+    namespace = each.value
+  }
+
+  data = {
+    token = random_password.correlator_webhook.result
+  }
+}
+
+# sv-dev only (T237): the login the correlator writes its verdict annotations to Grafana with. It is
+# the admin account, as for Argo CD's notifications (T114): a Grafana service account with fewer
+# rights has to be created inside a running Grafana, a manual step on a clean machine (Principle II;
+# specs/002-change-correlation/plan.md, Complexity Tracking). Same values as Secret grafana-admin.
+resource "kubernetes_secret_v1" "correlator_grafana" {
+  metadata {
+    name      = "correlator-grafana"
+    namespace = kubernetes_namespace_v1.env["dev"].metadata[0].name
+  }
+
+  data = {
+    username = kubernetes_secret_v1.grafana_admin.data["admin-user"]
+    password = kubernetes_secret_v1.grafana_admin.data["admin-password"]
+  }
+}
