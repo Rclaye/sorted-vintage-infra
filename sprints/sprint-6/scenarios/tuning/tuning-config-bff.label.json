@@ -1,0 +1,12 @@
+{
+  "scenario_id": "tuning-config-bff",
+  "split": "tuning",
+  "category": "config_sync",
+  "registered_at": "2026-12-25T01:31:29Z",
+  "expected_alert": "CheckoutAvailabilityFastBurn",
+  "expected_verdict": "correlated",
+  "expected_culprit_service": "bff",
+  "expected_culprit_version": "c2f6dbfa8508",
+  "expected_change_type": "config_sync",
+  "rubric": "A gitops pull request sets the dev BFF's ORDERS_URL to a host that does not exist; the image stays the same. Right only if the first verdict on CheckoutAvailabilityFastBurn in sv-dev is correlated and its first candidate is the bff config_sync at version c2f6dbfa8508. Any other suspect, no_correlated_change, degraded, or no verdict is a miss."
+}
