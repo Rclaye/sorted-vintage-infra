@@ -1,0 +1,44 @@
+{
+  "verdict_id": "01a2ae25-9c89-7b21-a4c1-5007f3756003",
+  "incident_id": "518d4c51bf8b4a9a2b5dc0d57d11e132020744095cadf0d68d2a7d7d37bf5919",
+  "alert_name": "CheckoutAvailabilityFastBurn",
+  "env": "sv-dev",
+  "journey": "checkout",
+  "severity": "critical",
+  "status": "firing",
+  "verdict": "correlated",
+  "onset_at": "2026-12-25T16:47:28.000000Z",
+  "onset_source": "sli_rate5m",
+  "topology_source": "merged",
+  "abstention_threshold": 0.4,
+  "ranker_config_hash": "8bc8667f440a6188b45233659cdaae2cf1a442a4ca00fa8c85449518953a7a4e",
+  "top_suspect_service": "orders",
+  "top_suspect_version": "0a840680a78c",
+  "top_score": 0.970691,
+  "latency_ms": 645,
+  "created_at": "2026-12-25T17:00:30.218223Z",
+  "candidates": [
+    {
+      "rank": 1,
+      "event_id": "02d42a5fd1206456000026b92ce6a279d8df6416fb1693bccbe688bb38ecda56",
+      "service": "orders",
+      "version": "0a840680a78c",
+      "revision": "5fc0761",
+      "change_type": "image_deploy",
+      "deployed_at": "2026-12-25T16:45:43.054296Z",
+      "post_onset": false,
+      "total_score": 0.970691,
+      "score_time": 0.91626,
+      "score_graph": 1.0,
+      "score_logs": 1.0,
+      "new_error_templates": 2,
+      "spiking_templates": 0,
+      "reasons": [
+        "deployed 1 min 45 s before onset",
+        "1 call from the checkout entry point",
+        "its own errors or latency began to rise between 1 min before and 15 min after the deploy",
+        "2 new error templates first seen on 0a840680a78c"
+      ]
+    }
+  ]
+}
