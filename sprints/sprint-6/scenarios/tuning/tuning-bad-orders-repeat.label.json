@@ -1,0 +1,12 @@
+{
+  "scenario_id": "tuning-bad-orders-repeat",
+  "split": "tuning",
+  "category": "downstream_bad_image",
+  "registered_at": "2026-12-25T15:37:31Z",
+  "expected_alert": "CheckoutAvailabilityFastBurn",
+  "expected_verdict": "correlated",
+  "expected_culprit_service": "orders",
+  "expected_culprit_version": "FILL-IN-AFTER-MERGE-BEFORE-DEPLOY",
+  "expected_change_type": "image_deploy",
+  "rubric": "A repeat of tuning-bad-orders after gitops #180 fixed the version in Argo CD's deploy event. A new dev Orders image answers 500 to every checkout with an unhandled RuntimeError that was never logged before; the text differs from the first run's, so that it is new again. Right only if the first verdict on CheckoutAvailabilityFastBurn in sv-dev is correlated and its first candidate is the orders image_deploy at the version of the bad release: the first 12 characters of its merge commit in the app repository, filled in before the image reaches dev. Any other suspect, no_correlated_change, degraded, or no verdict is a miss."
+}
