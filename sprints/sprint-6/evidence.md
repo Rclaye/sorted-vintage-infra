@@ -46,7 +46,7 @@ Files: `scenarios/tuning/tuning-config-bff.label.json`, `.json` (the bundle) and
 | Verdict | 03:40:59.84, 1.8 s after the alert |
 | Rollback merged (gitops #178) | 03:46:36 |
 | Rollback live | 03:50:25 |
-| Fast alert cleared, checkouts fine | by 03:55:06 (the slow alert clears later: it looks further back) |
+| Fast alert cleared, checkouts fine | by 03:55:06; the slow alert, which looks further back, by 04:20:12 |
 
 - **What it got right:** the service, and the gitops commit that brought the fault in (`689ba34`). Orders was the only candidate.
 - **What it got wrong:** the version and the kind of change. It called a new image a config change of the old one. The label asks for the bad release's version, so the run is a miss.
